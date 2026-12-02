@@ -156,6 +156,8 @@ async function abrirRef(n){
   if (!n.ref_id) return;
   if (n.tipo === "passo"){ await loadMeusPassos(); const pa = (S.meusPassos || []).find(x => x.ref_id === n.ref_id && !x.feito);
     if (pa){ openPassoA(`${pa.origem}~${pa.ref_id}~${pa.passo_id}`); return; } }
+  if (n.ref_tipo === "nota"){ if (!isOwnSpace()) await setSpace(S.me.id); setView("notas"); await loadNotas();
+    if ((S.notas || []).some(x => x.id === n.ref_id)){ renderNotas(); openNotaView(n.ref_id); } else toast("Essa nota não está mais compartilhada com você.", true); return; }
   if (!isOwnSpace()){ await setSpace(S.me.id); } else await reloadSpace(false);
   if (n.ref_tipo === "demanda"){ if (getD(n.ref_id)){ setView("kanban"); openDemanda(n.ref_id); } else toast("Essa demanda não está mais com você (pode ter sido excluída ou finalizada).", true); }
   else if (n.ref_tipo === "evento"){ if (getE(n.ref_id)){ setView("agenda"); openEventoPeek(n.ref_id); } else toast("Esse compromisso não está mais na sua agenda.", true); }
