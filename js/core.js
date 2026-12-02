@@ -125,6 +125,9 @@ const API = window.API_MOCK || {
   async listMembro(table, uid){ const { data, error } = await sb.from(table).select("*").contains("membros", [uid]).neq("dono", uid); if (error) throw error; return normRows(table, data || []); },
   async saveMany(table, rows){ for (let i = 0; i < rows.length; i += 200){ const { error } = await sb.from(table).upsert(rows.slice(i, i + 200)); if (error) throw error; } },
   async listShared(uid){ const { data, error } = await sb.from("demandas").select("*").contains("participantes", [uid]).neq("dono", uid); if (error) throw error; return normRows("demandas", data || []); },
+  async insertIgnore(table, row){ const { data, error } = await sb.from(table).upsert(row, { onConflict: "id", ignoreDuplicates: true }).select("id"); if (error) throw error; return (data || []).length > 0; },
+  async patch(table, id, obj){ const { error } = await sb.from(table).update(obj).eq("id", id); if (error) throw error; },
+  async temColuna(table, col){ const { error } = await sb.from(table).select(col).limit(1); return !error; },
   async listBy(table, field, value){ const { data, error } = await sb.from(table).select("*").eq(field, value); if (error) throw error; return normRows(table, data || []); },
   async fn(nome, body){
     const { data, error } = await sb.functions.invoke(nome, { body });

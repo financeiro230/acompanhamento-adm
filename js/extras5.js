@@ -1,0 +1,174 @@
+/* ===================== ATUALIZAÇÃO 18: clonar demanda e demanda que se repete =====================
+   - ⧉ Clonar: cria uma cópia da demanda (passos desmarcados) e abre para editar.
+   - 🔁 Repetição: a demanda vira "modelo" de uma série. A partir da data de início, o sistema cria
+     sozinho uma demanda nova a cada período (semana, mês, ano…), com o checklist padrão.
+     Passos extras adicionados numa repetição ficam só naquela repetição (cada mês é uma demanda própria). */
+"use strict";
+const REP = { ok: null, abertoEm: null, gerando: false };
+const REP_FREQ = [["semanal","Toda semana"],["quinzenal","A cada 15 dias"],["mensal","Todo mês"],["bimestral","A cada 2 meses"],["trimestral","A cada 3 meses"],["semestral","A cada 6 meses"],["anual","Todo ano"]];
+const repFreqNome = f => (REP_FREQ.find(x => x[0] === f) || [f, f])[1];
+const MESES_CURTOS = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+
+function repAvanca(ymdStr, f){
+  const d = parseYmd(ymdStr);
+  if (f === "semanal") return ymd(addDays(d, 7));
+  if (f === "quinzenal") return ymd(addDays(d, 14));
+  const meses = { mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 }[f] || 1;
+  const dia = d.getDate(), alvo = new Date(d.getFullYear(), d.getMonth() + meses, 1);
+  const ult = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  alvo.setDate(Math.min(dia, ult));
+  return ymd(alvo);
+}
+function repRotulo(ymdStr, f){
+  const d = parseYmd(ymdStr);
+  if (f === "semanal" || f === "quinzenal") return fmtYmd(ymdStr, { day: "2-digit", month: "2-digit" });
+  if (f === "anual") return String(d.getFullYear());
+  return MESES_CURTOS[d.getMonth()] + "/" + d.getFullYear();
+}
+// id fixo por (série + data): se dois aparelhos gerarem a mesma repetição, não duplica
+async function repId(serie, data){
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode("rep|" + serie + "|" + data)));
+  h[6] = (h[6] & 0x0f) | 0x50; h[8] = (h[8] & 0x3f) | 0x80;
+  const x = [...h.slice(0, 16)].map(b => b.toString(16).padStart(2, "0")).join("");
+  return `${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20,32)}`;
+}
+async function repChecaColuna(){
+  if (REP.ok !== null) return REP.ok;
+  try { REP.ok = await API.temColuna("demandas", "repeticao"); } catch { REP.ok = false; }
+  return REP.ok;
+}
+
+/* ---------- clonar ---------- */
+async function clonarDemanda(id){
+  const o = getD(id); if (!o) return;
+  const now = Date.now(), dono = isOwnSpace() ? S.space : S.me.id;
+  const it = { id: uuid(), dono, titulo: o.titulo + " (cópia)", descricao: o.descricao || "", status: firstMain(), prioridade: o.prioridade || "normal",
+    cor: o.cor || null, anexos: [], prazo: null, participantes: o.dono === dono ? [...(o.participantes || [])] : [],
+    checklist: (o.checklist || []).map(c => ({ id: uuid(), texto: c.texto, feito: false, em: now, feitoEm: null, resp: c.resp || [], prazo: null })),
+    criado_em: now, atualizado_em: now, finalizado_em: null, criado_por: S.me.id,
+    historico: [actorTag({ tipo: "criado", em: now, texto: `Clonada de "${o.titulo}"` })] };
+  if (dono === S.space) S.demandas.push(it);
+  closeModal(true); renderAll();
+  await persist("demandas", it);
+  toast("Demanda clonada. Ajuste o que precisar.");
+  if (getD(it.id)) openDemanda(it.id);
+}
+
+/* ---------- repetição: tela ---------- */
+function repHtml(it){
+  if (demandaDeOutro(it)) return it.repeticao && it.repeticao.de ? `<div class="section"><p class="note" style="margin:0">🔁 Esta demanda faz parte de uma repetição de ${esc(nomeDe(it.dono))}.</p></div>` : "";
+  const r = it.repeticao;
+  if (REP.ok === false) return "";
+  if (r && r.de){
+    const m = getD(r.de);
+    return `<div class="section reps"><h3>🔁 Repetição</h3><p class="note" style="margin:0">Criada automaticamente pela repetição${m ? ` de <a href="#" data-repabre="${m.id}">${esc(m.titulo)}</a>` : ""} (${esc(repRotulo(r.data, r.freq || "mensal"))}).
+      Passos que você adicionar aqui valem só para esta repetição.</p></div>`;
+  }
+  if (REP.abertoEm === it.id) return repFormHtml(it);
+  if (r && r.ativo) return `<div class="section reps"><h3>🔁 Repetição</h3>
+    <div class="repbox"><div><b>${esc(repFreqNome(r.freq))}</b> · próxima em <b>${fmtYmd(r.proxima, { day: "2-digit", month: "2-digit", year: "numeric" })}</b> · ${(r.checklist || []).length} passo(s) padrão
+      <div class="note">Cada repetição nasce em "${esc(colLabel(r.coluna || firstMain()))}"${r.prazoDias != null && r.prazoDias !== "" ? `, com prazo de ${+r.prazoDias} dia(s)` : ""}.</div></div>
+      <span class="repacts"><button type="button" class="btn sm" data-repedit="${it.id}">Editar</button><button type="button" class="btn sm ghost" data-repstop="${it.id}">Parar</button></span></div></div>`;
+  return `<div class="section reps"><h3>🔁 Repetição</h3><div class="repacts" style="display:flex;gap:8px;flex-wrap:wrap">
+    <button type="button" class="btn sm" data-repedit="${it.id}">🔁 Repetir esta demanda (checklist padrão todo mês…)</button></div></div>`;
+}
+function repFormHtml(it){
+  const r = it.repeticao && it.repeticao.ativo ? it.repeticao : null;
+  const hoje = new Date(), ini = r ? r.proxima : ymd(new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1));
+  const passos = r ? r.checklist : (it.checklist || []).map(c => ({ texto: c.texto, resp: c.resp || [] }));
+  return `<div class="section reps"><h3>🔁 Repetição</h3><div class="repform" data-repform="${it.id}">
+    <div class="grid2">
+      <div><label class="f">Repete</label><select class="fld" id="rpF">${REP_FREQ.map(([k, l]) => `<option value="${k}" ${(r ? r.freq : "mensal") === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div><label class="f">${r ? "Próxima repetição em" : "Data de início (1ª repetição)"}</label><input class="fld" type="date" id="rpI" value="${esc(ini)}"></div>
+      <div><label class="f">Nasce na coluna</label><select class="fld" id="rpC">${COLS.map(c => `<option value="${c.key}" ${(r ? r.coluna : firstMain()) === c.key ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></div>
+      <div><label class="f">Prazo de cada repetição</label><div style="display:flex;gap:6px;align-items:center"><input class="fld" type="number" min="0" max="365" id="rpP" placeholder="sem prazo" value="${r && r.prazoDias != null ? esc(String(r.prazoDias)) : ""}" style="width:110px"><span class="note">dia(s) depois de criada</span></div></div>
+    </div>
+    <label class="f" style="margin-top:10px">Checklist padrão (vem em toda repetição) — um passo por linha</label>
+    <textarea class="fld" id="rpK" rows="6" placeholder="Ex.:&#10;Conferir extratos&#10;Lançar despesas&#10;Enviar relatório">${esc(passos.map(p => p.texto).join("\n"))}</textarea>
+    <p class="note" style="margin:6px 0 0">Passos extras que você adicionar numa repetição ficam só naquele mês. Os responsáveis (👤) dos passos atuais com o mesmo texto são mantidos.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="btn sm" data-repcancel>Cancelar</button><button type="button" class="btn sm primary" data-repsave="${it.id}">${r ? "Salvar repetição" : "Ativar repetição"}</button></div>
+  </div></div>`;
+}
+function repRedraw(id){
+  const box = $("#ov .reps"); const it = getD(id);
+  if (box && it){ const tmp = document.createElement("div"); tmp.innerHTML = repHtml(it); box.replaceWith(tmp.firstElementChild || document.createTextNode("")); }
+}
+async function repSalvar(id){
+  const it = getD(id); if (!it) return;
+  const freq = $("#rpF").value, ini = $("#rpI").value, col = $("#rpC").value, pz = $("#rpP").value.trim();
+  if (!ini){ toast("Escolha a data de início.", true); return; }
+  const antigos = [...(it.repeticao && it.repeticao.checklist || []), ...(it.checklist || [])];
+  const linhas = $("#rpK").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 80);
+  const checklist = linhas.map(t => { const a = antigos.find(x => x.texto === t); return { texto: t, resp: (a && a.resp) || [] }; });
+  const r = { ativo: true, freq, inicio: (it.repeticao && it.repeticao.inicio) || ini, proxima: ini, coluna: col, prazoDias: pz === "" ? null : Math.max(0, +pz || 0), checklist };
+  const novo = !(it.repeticao && it.repeticao.ativo);
+  updateD(id, x => { x.repeticao = r; x.historico.push(actorTag({ tipo: "edicao", em: Date.now(), texto: (novo ? "Repetição ativada: " : "Repetição alterada: ") + repFreqNome(freq) + ", a partir de " + fmtYmd(ini, { day: "2-digit", month: "2-digit", year: "numeric" }) + ` (${checklist.length} passo(s) padrão)` })); });
+  REP.abertoEm = null; repRedraw(id);
+  toast(novo ? "Repetição ativada." : "Repetição salva.");
+  setTimeout(repGerar, 800);
+}
+function repParar(id){
+  confirmBox("Parar a repetição?", "Não serão criadas novas repetições desta demanda. As que já foram criadas continuam no kanban.", "Parar", () => {
+    updateD(id, x => { x.repeticao = Object.assign({}, x.repeticao, { ativo: false }); x.historico.push(actorTag({ tipo: "edicao", em: Date.now(), texto: "Repetição encerrada" })); });
+    const it = getD(id); if (it && K.openId === id) openDemanda(id); toast("Repetição encerrada.");
+  }, "danger");
+}
+
+/* ---------- repetição: gerar as demandas do período ---------- */
+async function repGerar(){
+  if (REP.gerando || !S.me || !(await repChecaColuna())) return;
+  const hoje = todayYmd();
+  const series = (S.demandas || []).filter(d => d.dono === S.me.id && d.repeticao && d.repeticao.ativo && d.repeticao.proxima && d.repeticao.proxima <= hoje);
+  if (!series.length) return;
+  REP.gerando = true; let criadas = 0;
+  try {
+    for (const m of series){
+      const r = clone(m.repeticao); let n = 0;
+      while (r.proxima <= hoje && n < 12){
+        const now = Date.now(), data = r.proxima;
+        const row = { id: await repId(m.id, data), dono: m.dono, titulo: `${m.titulo} — ${repRotulo(data, r.freq)}`, descricao: m.descricao || "", status: r.coluna || firstMain(),
+          prioridade: m.prioridade || "normal", cor: m.cor || null, anexos: [], prazo: r.prazoDias != null ? ymd(addDays(parseYmd(data), +r.prazoDias)) : null,
+          participantes: [...(m.participantes || [])], criado_em: now, atualizado_em: now, finalizado_em: null, criado_por: S.me.id,
+          checklist: (r.checklist || []).map(c => ({ id: uuid(), texto: c.texto, feito: false, em: now, feitoEm: null, resp: c.resp || [] })),
+          repeticao: { de: m.id, data, freq: r.freq },
+          historico: [actorTag({ tipo: "criado", em: now, texto: `Criada pela repetição (${repFreqNome(r.freq).toLowerCase()}) de "${m.titulo}"` })] };
+        if (await API.insertIgnore("demandas", row)) criadas++;
+        r.proxima = repAvanca(data, r.freq); n++;
+      }
+      await API.patch("demandas", m.id, { repeticao: r });
+      m.repeticao = r;
+    }
+  } catch (e){ console.error(e); toast("Não foi possível criar a repetição: " + errMsg(e), true); }
+  finally { REP.gerando = false; }
+  if (criadas){ toast(`🔁 ${criadas} demanda(s) da repetição criada(s).`); if (isOwnSpace()) reloadSpace(false); }
+}
+
+/* ---------- encaixe nas telas existentes ---------- */
+(function(){
+  const _foot = window.footHtml;
+  window.footHtml = function(it){
+    const h = _foot(it);
+    return h.replace('<div class="spacer"></div>', `<button class="btn" data-clonar title="Criar uma cópia desta demanda">⧉ Clonar</button><div class="spacer"></div>`);
+  };
+  const _comp = window.compartDHtml;
+  window.compartDHtml = it => _comp(it) + repHtml(it);
+  const _badge = window.compartBadge;
+  window.compartBadge = it => _badge(it) + (it.repeticao ? (it.repeticao.de ? `<span class="tag rep" title="Criada por uma repetição">🔁</span>` : it.repeticao.ativo ? `<span class="tag rep" title="Repete: ${esc(repFreqNome(it.repeticao.freq))}">🔁 ${esc(it.repeticao.freq)}</span>` : "") : "");
+})();
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.closest("#mfoot [data-clonar]")){ e.preventDefault(); clonarDemanda(K.openId); return; }
+  const ed = t.closest("[data-repedit]"); if (ed){ e.preventDefault(); REP.abertoEm = ed.dataset.repedit; repRedraw(ed.dataset.repedit); const k = $("#rpK"); if (k) k.scrollIntoView({ block: "nearest" }); return; }
+  if (t.closest("[data-repcancel]")){ e.preventDefault(); const id = REP.abertoEm; REP.abertoEm = null; repRedraw(id); return; }
+  const sv = t.closest("[data-repsave]"); if (sv){ e.preventDefault(); repSalvar(sv.dataset.repsave); return; }
+  const st = t.closest("[data-repstop]"); if (st){ e.preventDefault(); repParar(st.dataset.repstop); return; }
+  const ab = t.closest("[data-repabre]"); if (ab){ e.preventDefault(); closeModal(true); openDemanda(ab.dataset.repabre); }
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const _reload = window.reloadSpace;
+  window.reloadSpace = async function(a){ const r = await _reload(a); if (S.me && isOwnSpace()) setTimeout(repGerar, 300); return r; };
+  const _open = window.openDemanda;
+  window.openDemanda = function(id){ REP.abertoEm = null; return _open(id); };
+  repChecaColuna();
+  setInterval(() => { if (S.me && document.visibilityState === "visible") repGerar(); }, 30 * 60 * 1000);
+});

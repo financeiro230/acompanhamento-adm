@@ -925,3 +925,8 @@ html,body{max-width:100%;overflow-x:hidden}
 .nshbox .nshare{margin:0}
 .nshrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:#ffffff80}
 .nshlist{margin-top:6px}
+/* atualização 18: repetição de demanda */
+.repbox{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.repacts{display:flex;gap:6px}
+.repform{padding:12px;border:1.5px dashed var(--accent);border-radius:10px;background:var(--bg)}
+.tag.rep{background:#ede9fe;color:#5b21b6}
