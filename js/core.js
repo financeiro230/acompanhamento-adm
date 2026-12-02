@@ -271,3 +271,26 @@ function origemSegHtml(onde, attr){
   const v = origemVis(onde);
   return `<div class="seg origseg" title="Escolha o que aparece">${ORIG_OPC.map(([k, l]) => `<button type="button" ${attr}="${k}" class="${v === k ? "on" : ""}">${k === "compart" ? "👥 " : k === "minhas" ? "👤 " : ""}${l}</button>`).join("")}</div>`;
 }
+
+/* ===== atualização 17: listas de histórico com "ver mais / ver menos" e texto longo com "ler mais" ===== */
+const TLM = {};   // lista aberta por chave (mantém enquanto a página estiver aberta)
+const TL_N = 3;   // quantos itens aparecem antes do "ver mais"
+function tlTexto(txt){
+  const t = String(txt || ""), longo = t.length > 260 || t.split("\n").length > 5;
+  return `<div class="tl-what${longo ? " tlc" : ""}">${esc(t)}</div>${longo ? `<button type="button" class="lnk tlxt" data-tlxt>ler mais ▾</button>` : ""}`;
+}
+function tlLista(chave, itens, liFn, vazio){
+  if (!itens.length) return vazio ? `<p class="note" style="margin:6px 0 0">${vazio}</p>` : "";
+  const ab = !!TLM[chave];
+  const lis = itens.map((x, i) => { const h = liFn(x); return i >= TL_N ? h.replace(/^\s*<li class="/, '<li class="tlmais ') : h; }).join("");
+  return `<ul class="timeline tlcut${ab ? " aberto" : ""}" data-tlk="${chave}">${lis}</ul>` +
+    (itens.length > TL_N ? `<button type="button" class="lnk tltog" data-tltog="${chave}">${ab ? "▲ Ver menos" : `▼ Ver mais (${itens.length - TL_N})`}</button>` : "");
+}
+document.addEventListener("click", e => {
+  const tg = e.target.closest("[data-tltog]");
+  if (tg){ e.preventDefault(); const k = tg.dataset.tltog; TLM[k] = !TLM[k]; const ul = tg.previousElementSibling;
+    if (ul) ul.classList.toggle("aberto", TLM[k]);
+    const n = ul ? ul.querySelectorAll(".tlmais").length : 0; tg.textContent = TLM[k] ? "▲ Ver menos" : `▼ Ver mais (${n})`; return; }
+  const tx = e.target.closest("[data-tlxt]");
+  if (tx){ e.preventDefault(); const w = tx.previousElementSibling; if (!w) return; const ab = w.classList.toggle("open"); tx.textContent = ab ? "ler menos ▴" : "ler mais ▾"; }
+});

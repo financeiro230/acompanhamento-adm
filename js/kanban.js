@@ -348,7 +348,11 @@ function datesHtml(it){
 }
 const TL_TIPO = {criado:"Cadastro",status:"Mudança de status",final:"Finalização",nota:"Atualização",edicao:"Edição",check:"Checklist"};
 function timelineHtml(it){
-  return [...(it.historico||[])].sort((a,z) => z.em-a.em).map(x => {
+  const ord = [...(it.historico||[])].sort((a,z) => z.em-a.em);
+  const upd = ord.filter(x => x.tipo === "nota"), ed = ord.filter(x => x.tipo !== "nota");
+  // se a atualização em edição estiver escondida no "ver mais", abre a lista
+  if (K.editingNote !== null && upd.findIndex(x => x.em === K.editingNote) >= TL_N) TLM.dupd = true;
+  const li = x => {
     const por = x.por ? ` · por ${esc(x.por)}` : "";
     const editado = x.editadoEm ? ` · <i>editada em ${fmt(x.editadoEm)}</i>` : "";
     if (x.tipo==="nota" && K.editingNote===x.em){
@@ -357,8 +361,10 @@ function timelineHtml(it){
         <div style="display:flex;gap:6px;margin-top:6px"><button class="btn primary sm" data-nsave="${x.em}">Salvar</button><button class="btn ghost sm" data-ncancel>Cancelar</button></div></li>`;
     }
     const acts = x.tipo==="nota" ? ` <span class="nacts"><button class="lnk" data-nedit="${x.em}">editar</button> · <button class="lnk del" data-ndel="${x.em}">excluir</button></span>` : "";
-    return `<li class="${x.tipo}"><div class="tl-when">${fmt(x.em)} · ${TL_TIPO[x.tipo]||""}${por}${editado}${acts}</div><div class="tl-what">${esc(x.texto)}</div></li>`;
-  }).join("");
+    return `<li class="${x.tipo}"><div class="tl-when">${fmt(x.em)}${x.tipo === "nota" ? "" : " · " + (TL_TIPO[x.tipo]||"")}${por}${editado}${acts}</div>${tlTexto(x.texto)}</li>`;
+  };
+  return `<div class="section"><h3>💬 Atualizações${upd.length ? ` <small class="note">(${upd.length})</small>` : ""}</h3>${tlLista("dupd", upd, li, "Nenhuma atualização registrada ainda.")}</div>
+    <div class="section"><h3>🕓 Histórico de edições${ed.length ? ` <small class="note">(${ed.length})</small>` : ""}</h3>${tlLista("ded", ed, li, "Nenhuma edição registrada.")}</div>`;
 }
 function checklistHtml(it){
   const cl = it.checklist||[], done = cl.filter(c=>c.feito).length, pct = cl.length ? Math.round(done*100/cl.length) : 0;
@@ -403,7 +409,7 @@ function openDemanda(id){
     ${compartDHtml(it)}
     <div class="section"><h3>💬 Nova atualização / andamento</h3>
       <div class="upd big"><textarea class="fld" id="dN" rows="4" placeholder="O que aconteceu? Escreva com detalhes, como uma observação. (Ctrl+Enter para registrar)"></textarea><button class="btn primary" id="dNok">Registrar atualização</button></div></div>
-    <div class="section"><h3>🕓 Histórico</h3><ul class="timeline" id="tl">${timelineHtml(it)}</ul></div>
+    <div id="tl">${timelineHtml(it)}</div>
   </div>
   <div class="mfoot" id="mfoot">${footHtml(it)}</div>`, "", {
     dirty: () => K.dirty,

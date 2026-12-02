@@ -911,3 +911,17 @@ html,body{max-width:100%;overflow-x:hidden}
 .filt .origseg{display:flex;flex-direction:column;width:100%}
 .filt .origseg button{text-align:left}
 @media (max-width:900px){ .kbar .origseg{order:6;grid-column:1/-1;width:100%;display:flex} .kbar .origseg button{flex:1;padding:6px 4px;font-size:12px} .kbar>.note{order:7} }
+/* atualização 17: histórico separado + ver mais/menos */
+.timeline.tlcut li.tlmais{display:none}
+.timeline.tlcut.aberto li.tlmais{display:list-item}
+.lnk.tltog{display:inline-block;margin:6px 0 0 2px;font-weight:600;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-size:13px}
+.tl-what.tlc{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+.tl-what.tlc.open,.tl-what.tlc:has(textarea){display:block;-webkit-line-clamp:unset;overflow:visible}
+.lnk.tlxt{background:none;border:0;padding:0;margin-top:2px;color:var(--accent);font-size:12px;font-weight:600;cursor:pointer}
+.tl-what:has(textarea)+.tlxt{display:none}
+.section h3 small.note{font-weight:500}
+/* notas: compartilhar no editor */
+.nshbox{margin-top:10px}
+.nshbox .nshare{margin:0}
+.nshrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:#ffffff80}
+.nshlist{margin-top:6px}

@@ -199,8 +199,7 @@ function evUpdHtml(id){
   const ev = getE(id), notes = ((ev && ev.historico) || []).filter(h => h.tipo === "nota").sort((a, z) => z.em - a.em);
   return `<div class="evupd" data-eupdbox="${id}" data-nodirty>
     <div class="upd big"><textarea class="fld" data-eupdin rows="3" placeholder="Registrar andamento… escreva com detalhes (Ctrl+Enter para registrar)"></textarea><button type="button" class="btn sm primary" data-eupd>Registrar atualização</button></div>
-    ${notes.length ? `<ul class="timeline" style="margin-top:8px">${notes.map(n => `<li class="nota"><div class="tl-when">${fmt(n.em)}${n.por ? " · " + esc(n.por) : ""}${n.editadoEm ? ` <span class="note">(editada)</span>` : ""}<span class="nacts updacts"><button type="button" data-eupe="${n.em}" title="Editar">✏️</button><button type="button" data-eupx="${n.em}" title="Excluir">🗑</button></span></div><div class="tl-what">${esc(n.texto)}</div></li>`).join("")}</ul>`
-      : `<p class="note" style="margin:6px 0 0">Nenhuma atualização ainda.</p>`}</div>`;
+    <div style="margin-top:8px">${tlLista("evupd", notes, n => `<li class="nota"><div class="tl-when">${fmt(n.em)}${n.por ? " · " + esc(n.por) : ""}${n.editadoEm ? ` <span class="note">(editada)</span>` : ""}<span class="nacts updacts"><button type="button" data-eupe="${n.em}" title="Editar">✏️</button><button type="button" data-eupx="${n.em}" title="Excluir">🗑</button></span></div>${tlTexto(n.texto)}</li>`, "Nenhuma atualização ainda.")}</div></div>`;
 }
 async function addNoteE(id, texto){
   const cur = getE(id); texto = (texto || "").trim(); if (!cur || !texto) return;
@@ -247,15 +246,30 @@ function noteCard(n){
       <button data-narq="${n.id}" title="${n.arquivada ? "Desarquivar" : "Arquivar"}">${n.arquivada ? "📤" : "🗄"}</button>
       ${n.dono === S.me.id ? `<button data-nshare="${n.id}" title="Compartilhar">👥</button><button data-ndelx="${n.id}" title="Excluir">🗑</button>` : ""}</span></div></article>`;
 }
+// filtro: todas / só minhas / compartilhadas (comigo ou por mim)
+function notaCompart(n){ return n.dono !== S.me.id || (n.membros || []).length > 0; }
+function notaOrigOk(n){ const v = origemVis("notas"); return v === "todas" || (v === "compart" ? notaCompart(n) : !notaCompart(n)); }
+function notaOrigSeg(){
+  const v = origemVis("notas"), q = (S.notas || []).filter(n => !n.arquivada && notaCompart(n)).length;
+  return `<div class="seg origseg">${[["todas","Todas"],["minhas","👤 Só minhas"],["compart",`👥 Compartilhadas${q ? ` (${q})` : ""}`]].map(([k, l]) => `<button type="button" data-norig="${k}" class="${v === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+}
+// bloco de compartilhamento dentro do editor da nota
+function notaShEdHtml(d, aberto){
+  const m = d.membros || [];
+  const resumo = m.length ? "Compartilhada com <b>" + m.map(id => esc(nomeDe(id))).join(", ") + "</b>" : "Só você vê esta nota";
+  return `<div class="nshrow"><span>👥 ${resumo}</span><button type="button" class="btn sm ${aberto ? "" : "ghost"}" data-nshtog="${aberto ? "0" : "1"}">${aberto ? "Pronto" : (m.length ? "Alterar" : "Compartilhar com membros")}</button></div>
+    ${aberto ? `<div class="nshlist"><p class="note" style="margin:4px 0 6px">Quem você marcar vê esta nota nas notas dele e pode editar. Só você pode excluir ou mudar com quem está compartilhada.</p>${pessoasChips("data-nedm", m, [S.me.id])}</div>` : ""}`;
+}
 function renderNotas(){
   const v = $("#v-notas");
   if (!N.loaded){ v.innerHTML = `<div class="empty" style="padding:40px"><div class="spinner" style="margin:auto"></div></div>`; loadNotas().then(() => S.view === "notas" && renderNotas()); return; }
-  const all = (S.notas || []).filter(n => !!n.arquivada === N.arq && noteMatch(n)).sort((a, z) => z.atualizado_em - a.atualizado_em);
+  const all = (S.notas || []).filter(n => !!n.arquivada === N.arq && noteMatch(n) && notaOrigOk(n)).sort((a, z) => z.atualizado_em - a.atualizado_em);
   const fix = all.filter(n => n.fixada), outras = all.filter(n => !n.fixada);
   const narq = (S.notas || []).filter(n => n.arquivada).length;
   v.innerHTML = `<div class="nwrap">
     <div class="kbar">
       <div class="ksearch"><span>🔎</span><input id="nSearch" placeholder="Pesquisar nas notas…" value="${esc(N.q)}"></div>
+      ${notaOrigSeg()}
       <div class="seg"><button data-narqv="0" class="${!N.arq ? "on" : ""}">📝 Notas</button><button data-narqv="1" class="${N.arq ? "on" : ""}">🗄 Arquivadas${narq ? ` (${narq})` : ""}</button></div>
     </div>
     ${`<div class="nlabbar"><button class="nlabel ${!N.lab ? "on" : ""}" data-nlabf="">📝 Notas</button>${labelsAll().map(l => { const q = (S.notas || []).filter(n => !n.arquivada && (n.marcadores || []).includes(l)).length; return `<button class="nlabel ${N.lab === l ? "on" : ""}" data-nlabf="${esc(l)}" title="Pasta do marcador ${esc(l)}">📁 ${esc(l)}${q ? ` <small>${q}</small>` : ""}</button>`; }).join("")}<button class="nlabel ghostl" data-nlman title="Criar, renomear e excluir marcadores">✏️ Editar marcadores</button></div>`}
@@ -283,6 +297,7 @@ document.addEventListener("click", e => {
   if (S.view !== "notas" || e.target.closest("#modalRoot")) return;
   const t = e.target;
   const nv = t.closest("[data-narqv]"); if (nv){ N.arq = nv.dataset.narqv === "1"; renderNotas(); return; }
+  const no = t.closest("[data-norig]"); if (no){ origemSet("notas", no.dataset.norig); renderNotas(); return; }
   const nn = t.closest("[data-nnew]"); if (nn){ openNota(null, nn.dataset.nnew === "lista"); return; }
   const getN = id => S.notas.find(x => x.id === id);
   const pin = t.closest("[data-npin]"); if (pin){ const n = clone(getN(pin.dataset.npin)); n.fixada = !n.fixada; if (n.fixada) n.arquivada = false; saveNota(n); return; }
@@ -316,6 +331,7 @@ function openNota(id, lista){
     <div class="nedhead"><input class="ntitle" id="nTi" placeholder="Título" value="${esc(d.titulo)}"><button type="button" class="npin ${d.fixada ? "on" : ""}" id="nPin" title="Fixar">📌</button></div>
     <div id="nBody">${body()}</div>
     <div id="nLabBox">${labelsEditorHtml(d.marcadores, false, "")}</div>
+    ${d.dono === S.me.id ? `<div class="nshbox" id="nShBox">${notaShEdHtml(d, false)}</div>` : `<div class="nshbox">${notaShareTag(d, true)}</div>`}
     <div class="nfoot" style="margin-top:12px">
       <div class="ncolors">${NOTE_CORES.map((c, i) => `<button type="button" class="ncol ${(d.cor || null) === c ? "on" : ""}" data-ncor="${c || ""}" title="${NOTE_NOMES[i]}" style="${c ? `background:${c}` : ""}"></button>`).join("")}</div>
       <span class="nacts">
@@ -338,6 +354,11 @@ function openNota(id, lista){
   const labRedraw = foco => { $("#nLabBox").innerHTML = labelsEditorHtml(d.marcadores, lab.open, lab.q); const i = $("#nLabIn"); if (foco && i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
   const focusItem = iid => { const el = ov.querySelector(`[data-nit="${iid}"]`); if (el) el.focus(); };
   const addItem = after => { const ni = { id: uuid(), texto: "", feito: false }; const k = after ? d.itens.findIndex(x => x.id === after) + 1 : d.itens.length; d.itens.splice(k, 0, ni); redraw(); focusItem(ni.id); };
+  const shBox = $("#nShBox");
+  if (shBox){
+    shBox.addEventListener("click", e => { const b = e.target.closest("[data-nshtog]"); if (b){ e.preventDefault(); shBox.innerHTML = notaShEdHtml(d, b.dataset.nshtog === "1"); } });
+    shBox.addEventListener("change", e => { const c = e.target.closest("[data-nedm]"); if (!c) return; d.membros = [...shBox.querySelectorAll("[data-nedm]")].filter(x => x.checked).map(x => x.dataset.nedm); shBox.innerHTML = notaShEdHtml(d, true); });
+  }
   ov.addEventListener("input", e => {
     if (e.target.id === "nLabIn"){ lab.q = e.target.value; labRedraw(true); return; }
     if (e.target.id === "nTi") d.titulo = e.target.value;
@@ -470,7 +491,7 @@ function openNewCol(refKey){
 const TL_SHOW = 4, TL_OPEN = new Set();
 const tlKey = ul => (ul.id || "tl") + "|" + ((ul.closest("[data-eupdbox]") || {}).dataset?.eupdbox || K.openId || "");
 function tidyTimelines(){
-  $$("ul.timeline:not([data-tlx])").forEach(ul => {
+  $$("ul.timeline:not([data-tlx]):not(.tlcut)").forEach(ul => {
     ul.dataset.tlx = "1";
     const lis = [...ul.children].filter(li => li.tagName === "LI" && !li.classList.contains("tlmore"));
     lis.forEach(li => {

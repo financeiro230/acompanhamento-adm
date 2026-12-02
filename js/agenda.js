@@ -572,7 +572,8 @@ function openEvento(id, pre = {}, dateCtx = null){
   })() : "";
   const quem = ev && ev.criado_por && ev.criado_por !== ev.dono ? ((ev.historico||[]).find(h => h.tipo === "criado" && h.por) || {}).por || (pessoa(ev.criado_por) || {}).nome : null;
   const atribBox = ev && (quem || ev.dono !== S.me.id) ? `<p class="note" style="margin:-4px 0 12px">${quem ? `📤 Atribuída por <b>${esc(quem)}</b>` : ""}${ev.dono !== S.me.id && pessoa(ev.dono) ? `${quem ? " · " : ""}Para <b>${esc(pessoa(ev.dono).nome)}</b>` : ""}</p>` : "";
-  const hist = ev && (ev.historico||[]).length ? `<div class="section"><h3>🕓 Histórico</h3><ul class="timeline" id="evTl">${[...ev.historico].sort((a,z)=>z.em-a.em).map(x => `<li class="${x.tipo}"><div class="tl-when">${fmt(x.em)}${x.por?" · por "+esc(x.por):""}</div><div class="tl-what">${esc(x.texto)}</div></li>`).join("")}</ul></div>` : "";
+  const edEv = ev ? [...(ev.historico||[])].filter(x => x.tipo !== "nota").sort((a,z)=>z.em-a.em) : [];
+  const hist = edEv.length ? `<div class="section"><h3>🕓 Histórico de edições <small class="note">(${edEv.length})</small></h3><div id="evTl">${tlLista("eved", edEv, x => `<li class="${x.tipo}"><div class="tl-when">${fmt(x.em)}${x.por?" · por "+esc(x.por):""}</div>${tlTexto(x.texto)}</li>`)}</div></div>` : "";
   const recLabel = (k, w) => k === "semanal" ? `Toda semana (${w.toLocaleDateString("pt-BR",{weekday:"long"})})` : k === "mensal" ? `Todo mês (dia ${w.getDate()})` : k === "anual" ? `Todo ano (${w.toLocaleDateString("pt-BR",{day:"numeric",month:"long"})})` : REC[k];
   const recOpts = (w, v) => Object.keys(REC).map(k => `<option value="${k}" ${v===k?"selected":""}>${esc(recLabel(k, w))}</option>`).join("");
   const hasFim = !!d.data_fim;
