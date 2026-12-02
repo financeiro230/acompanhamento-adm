@@ -78,7 +78,7 @@ function instances(from, to){
     for (const d of S.demandas){
       if (d.status === FIN) continue;
       for (const c of (d.checklist || [])){
-        if (c.feito || !c.prazo || c.prazo < from || c.prazo > to || paDup(d.id, c.id)) continue;
+        if (c.feito || !c.prazo || c.prazo < from || c.prazo > to || paDup(d.id, c.id) || !passoMeuNaAgenda(c)) continue;
         out.push({ key:(c.resp && c.resp.length ? `po|${d.id}~${c.id}|` : `d|${d.id}|`) + c.prazo, kind:"passo", id:d.id, date:c.prazo, allDay:true, start:null, end:null,
           title:c.texto, sub:d.titulo, para:respNomes(c.resp), ref:d.titulo, color:defColor("prazo"), done:false, late: c.prazo < today });
       }
@@ -109,7 +109,7 @@ function lateList(){
   const late = instances(from, today).filter(i => i.late && i.kind !== "prazo" && i.kind !== "limite" && !(i.prazo && seen.has(i.id)) && (seen.add(i.id), true));
   const prazos = S.demandas.filter(d => d.prazo && d.status !== FIN && d.prazo < today)
     .map(d => ({ key:`d|${d.id}|${d.prazo}`, kind:"prazo", id:d.id, date:d.prazo, allDay:true, title:d.titulo, color:defColor("prazo"), late:true }));
-  const passos = A.filt.prazo ? S.demandas.filter(d => d.status !== FIN).flatMap(d => (d.checklist||[]).filter(c => !c.feito && c.prazo && c.prazo < today && !paDup(d.id, c.id))
+  const passos = A.filt.prazo ? S.demandas.filter(d => d.status !== FIN).flatMap(d => (d.checklist||[]).filter(c => !c.feito && c.prazo && c.prazo < today && !paDup(d.id, c.id) && passoMeuNaAgenda(c))
     .map(c => ({ key:(c.resp && c.resp.length ? `po|${d.id}~${c.id}|` : `d|${d.id}|`) + c.prazo, kind:"passo", id:d.id, date:c.prazo, allDay:true, title:c.texto, sub:d.titulo, para:respNomes(c.resp), ref:d.titulo, color:defColor("prazo"), late:true }))) : [];
   passos.push(...(S.meusPassos || []).filter(pa => !pa.feito && (pa.prazo || pa.data_ref) && (pa.prazo || pa.data_ref) < today)
     .map(pa => ({ key:`pa|${pa.origem}~${pa.ref_id}~${pa.passo_id}|${pa.prazo || pa.data_ref}`, kind:"passo", id:pa.ref_id, date:pa.prazo || pa.data_ref, allDay:true, title:pa.texto, sub:`${pa.titulo} · de ${pa.dono_nome}`, atrib:true, de:pa.dono_nome, ref:pa.titulo, color:"#7c3aed", late:true })));
@@ -260,6 +260,9 @@ function renderSide(){
 }
 
 // passo que já aparece como "atribuído" (S.meusPassos) não se repete como passo da demanda compartilhada
+// prazo de passo do checklist: com responsável, só aparece na agenda de quem foi atribuído;
+// sem responsável, aparece para todos que estão na demanda (dono e compartilhados)
+function passoMeuNaAgenda(c){ return !Array.isArray(c.resp) || !c.resp.length || c.resp.includes(S.space || (S.me && S.me.id)); }
 function paDup(did, cid){ return (S.meusPassos || []).some(pa => pa.origem === "demanda" && pa.ref_id === did && pa.passo_id === cid); }
 function respNomes(r){
   if (!Array.isArray(r) || !r.length) return "";

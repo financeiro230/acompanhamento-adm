@@ -143,6 +143,7 @@ async function logout(){
 function sairLocal(msg){
   try { if (RT.parar){ RT.parar(); RT.parar = null; } chatToggle(false); NT.lista = []; CH.recentes = []; notifBadge(); chatBadge(); } catch {}
   closeModal(true); clearTimeout(idleT); idleT = null; clearTimeout(GP.timer); GP.perm = false; GP.cfg = null; const gb = $("#gpBar"); if (gb) gb.remove();
+  try { sessionStorage.removeItem("cu_space"); } catch {} S.space = null; S.meusPassos = [];
   gClear(); S.me = null; S.demandas = []; S.eventos = []; S.all = null; S.perfis = [];
   try { sessionStorage.removeItem("cu_space"); } catch {}
   showLogin(msg);
