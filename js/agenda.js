@@ -479,7 +479,7 @@ function loadParticipants(ev, ctx, sel){
   API.rpc("grupo_participantes", { g: ev.grupo }).then(list => { const el = $(sel); if (el && list && list.length) el.innerHTML = `<label class="f" style="margin-top:8px">Compartilhada com ${list.length} pessoa(s)${ev.conclusao_conjunta ? " · conclusão em conjunto" : " · cada um conclui a sua"}</label>` + participantsHtml(list, ctx); }).catch(() => {});
 }
 function evChecklistHtml(cl){
-  return `<ul class="cklist">${(cl||[]).map(c => `<li class="${c.feito?"done":""}"><input type="checkbox" data-eck="${c.id}" ${c.feito?"checked":""}><input class="ckt" data-ekt="${c.id}" value="${esc(c.texto)}"><label class="ckdl" title="Prazo do passo">⏰<input type="date" data-ekpz="${c.id}" value="${esc(c.prazo||"")}"></label>${respBtn(c, "data-ekresp")}<button type="button" class="ckb del" data-ekdel="${c.id}" title="Remover">×</button>${respPainel(c, "data-ekr")}</li>`).join("")}</ul>
+  return `${(cl||[]).length ? `<div class="ckprog" style="margin-bottom:4px"><span></span>${ckSegHtml(cl)}</div>` : ""}<ul class="cklist">${(cl||[]).map(c => `<li class="${c.feito?"done":""}"><input type="checkbox" data-eck="${c.id}" ${c.feito?"checked":""}><input class="ckt" data-ekt="${c.id}" value="${esc(c.texto)}"><label class="ckdl" title="Prazo do passo">⏰<input type="date" data-ekpz="${c.id}" value="${esc(c.prazo||"")}"></label>${respBtn(c, "data-ekresp")}<button type="button" class="ckb del" data-ekdel="${c.id}" title="Remover">×</button>${respPainel(c, "data-ekr")}</li>`).join("")}</ul>
     <div class="upd" style="margin-top:6px"><input class="fld" id="eckNew" placeholder="Adicionar passo… (Enter)"><button type="button" class="btn sm" data-eckadd style="white-space:nowrap">＋ Passo</button></div>`;
 }
 async function deleteEvento(ev){
@@ -532,7 +532,7 @@ function openEventoPeek(id, date){
         : `<div class="dates" style="align-items:center;justify-content:space-between;margin:10px 0"><div><b>Situação</b>${done ? "✅ Finalizado" : "📅 Agendado"}</div>
         <button class="btn sm ${done?"":"ok"}" data-pe="done">${done ? "↺ Reabrir" : "✓ Marcar como finalizado"}</button></div>`}
       <div id="peekPart"></div>
-      ${cl.length ? `<div class="section"><h3>✅ Checklist · ${cl.filter(c => c.feito).length}/${cl.length}</h3>${cl.map(c => `<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-pck="${c.id}" ${c.feito?"checked":""}> <span style="${c.feito?"text-decoration:line-through;color:var(--muted)":""}">${esc(c.texto)}</span></label>`).join("")}</div>` : ""}
+      ${cl.length ? `<div class="section"><h3 class="ckh">✅ Checklist · ${cl.filter(c => c.feito).length}/${cl.length} ${ckSegHtml(cl)}</h3>${cl.map(c => `<label class="chk ckitem ${c.feito ? "done" : ""}" style="display:flex;margin:4px 0"><input type="checkbox" data-pck="${c.id}" ${c.feito?"checked":""}> <span style="${c.feito?"text-decoration:line-through;color:var(--muted)":""}">${esc(c.texto)}</span></label>`).join("")}</div>` : ""}
       ${ev.descricao ? `<div class="section"><h3>Descrição</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(ev.descricao)}</div></div>` : ""}
       <div class="section"><h3>💬 Atualizações</h3>${evUpdHtml(id)}</div>
       <div class="section"><h3>📎 Anexos</h3>${anexosHtml("e", id)}</div>

@@ -202,14 +202,21 @@ function openMarcadores(){
   bind();
 }
 
-/* ===================== KANBAN: ocultar passos concluídos ===================== */
-const ckOculto = () => !!prefs().ckOcultar;
+/* ===================== CHECKLIST: ver todos / só pendentes / só concluídos (kanban e agenda) ===================== */
+const ckModo = () => { const p = prefs(); return ["todos","pend","conc"].includes(p.ckModo) ? p.ckModo : (p.ckOcultar ? "pend" : "todos"); };
+const ckOculto = () => ckModo() === "pend";
+function ckAplica(){ const m = ckModo(); document.documentElement.classList.toggle("ck-pend", m === "pend"); document.documentElement.classList.toggle("ck-conc", m === "conc"); }
+function ckSegHtml(cl){
+  const l = cl || [], d = l.filter(c => c.feito).length; if (!l.length) return "";
+  const m = ckModo();
+  return `<span class="ckseg" title="O que mostrar no checklist">${[["todos", `Todos (${l.length})`], ["pend", `Pendentes (${l.length - d})`], ["conc", `✅ Concluídos (${d})`]].map(([k, t]) => `<button type="button" data-ckm="${k}" class="${m === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
+}
 document.addEventListener("click", e => {
-  const b = e.target.closest && e.target.closest("[data-cktog]"); if (!b) return;
-  e.preventDefault(); const p = prefs(); p.ckOcultar = !p.ckOcultar; savePrefs(p);
-  const ck = $("#ck"); if (ck && K.openId && getD(K.openId)) ck.innerHTML = checklistHtml(getD(K.openId));
-  if (b.dataset.cktog) openDemandaPeek(b.dataset.cktog);
-});
+  const b = e.target.closest && e.target.closest("[data-ckm]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); const p = prefs(); p.ckModo = b.dataset.ckm; delete p.ckOcultar; savePrefs(p); ckAplica();
+  $$(".ckseg [data-ckm]").forEach(x => x.classList.toggle("on", x.dataset.ckm === p.ckModo));
+}, true);
+document.addEventListener("DOMContentLoaded", () => setTimeout(ckAplica, 0));
 
 /* ---------- notas compartilhadas ---------- */
 function notaShareTag(n, longo){

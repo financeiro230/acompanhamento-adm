@@ -376,9 +376,8 @@ function timelineHtml(it){
 }
 function checklistHtml(it){
   const cl = it.checklist||[], done = cl.filter(c=>c.feito).length, pct = cl.length ? Math.round(done*100/cl.length) : 0;
-  const oc = ckOculto() && done > 0;
-  return `${cl.length?`<div class="ckprog"><div class="ckbar"><span style="width:${pct}%"></span></div><span>${done} de ${cl.length} concluído(s)</span>${done ? `<button type="button" class="lnk cktog" data-cktog>${oc ? `👁 Mostrar concluídos (${done})` : "🙈 Ocultar concluídos"}</button>` : ""}</div>`:""}
-    <ul class="cklist">${cl.map((c,i) => `<li class="${c.feito?"done":""}" ${oc && c.feito ? "hidden" : ""}>
+  return `${cl.length?`<div class="ckprog"><div class="ckbar"><span style="width:${pct}%"></span></div><span>${done} de ${cl.length} concluído(s)</span>${ckSegHtml(cl)}</div>`:""}
+    <ul class="cklist">${cl.map((c,i) => `<li class="${c.feito?"done":""}">
       <input type="checkbox" data-ck="${c.id}" ${c.feito?"checked":""}>
       <input class="ckt" data-ckt="${c.id}" value="${esc(c.texto)}" title="${c.feitoEm?"Concluído em "+fmt(c.feitoEm):"Clique para editar"}">
       ${c.feitoEm?`<span class="ckwhen">${fmtD(c.feitoEm)}</span>`:`<label class="ckdl ${c.prazo && c.prazo < todayYmd() ? "late" : ""}" title="Prazo do passo (aparece na agenda)">⏰<input type="date" data-ckd="${c.id}" value="${esc(c.prazo||"")}"></label>`}
@@ -651,8 +650,8 @@ function openDemandaPeek(id){
         <span class="tag">⏳ ${idleDays(it)} dia(s) sem movimento</span>
       </div>
       ${it.descricao ? `<div style="white-space:pre-wrap;line-height:1.5;margin-bottom:12px">${esc(it.descricao)}</div>` : ""}
-      ${cl.length ? `<div class="section" style="margin-top:6px"><h3>✅ Checklist · ${cl.length - pend.length}/${cl.length}${cl.length > pend.length ? ` <button type="button" class="lnk cktog" data-cktog="${it.id}" style="font-weight:400">${ckOculto() ? `👁 Mostrar concluídos (${cl.length - pend.length})` : "🙈 Ocultar concluídos"}</button>` : ""}</h3>
-        ${cl.filter(x => !(ckOculto() && x.feito)).map(x => `<label class="chk" style="display:flex;margin:4px 0"><input type="checkbox" data-pkck="${x.id}" ${x.feito?"checked":""}> <span style="${x.feito?"text-decoration:line-through;color:var(--muted)":""}">${esc(x.texto)}</span>${x.prazo && !x.feito ? `<span class="tag ${x.prazo < todayYmd() ? "late" : ""}" style="margin-left:auto">⏰ ${fmtYmd(x.prazo)}</span>` : ""}</label>`).join("")}</div>` : ""}
+      ${cl.length ? `<div class="section" style="margin-top:6px"><h3 class="ckh">✅ Checklist · ${cl.length - pend.length}/${cl.length} ${ckSegHtml(cl)}</h3>
+        ${cl.map(x => `<label class="chk ckitem ${x.feito ? "done" : ""}" style="display:flex;margin:4px 0"><input type="checkbox" data-pkck="${x.id}" ${x.feito?"checked":""}> <span style="${x.feito?"text-decoration:line-through;color:var(--muted)":""}">${esc(x.texto)}</span>${x.prazo && !x.feito ? `<span class="tag ${x.prazo < todayYmd() ? "late" : ""}" style="margin-left:auto">⏰ ${fmtYmd(x.prazo)}</span>` : ""}</label>`).join("")}</div>` : ""}
       <div class="section"><h3>💬 Últimas atualizações</h3>
         ${notes.length ? notes.map(n => `<div class="lastupd pkupd" style="border-top:0;padding-top:0;-webkit-line-clamp:8;white-space:pre-wrap"><span class="nacts updacts"><button type="button" data-pkne="${n.em}" data-pkid="${it.id}" title="Editar">✏️</button><button type="button" data-pknx="${n.em}" data-pkid="${it.id}" title="Excluir">🗑</button></span><b>${fmtD(n.em)}${n.por ? " · " + esc(n.por) : ""}${n.editadoEm ? " (editada)" : ""}:</b> ${esc(n.texto)}</div>`).join("") : `<p class="note" style="margin:0">Nenhuma atualização ainda.</p>`}
         <div class="upd" style="margin-top:8px"><input class="fld" id="pkNote" placeholder="Registrar andamento rápido… (Enter)"><button class="btn sm primary" data-pk="note">Registrar</button></div></div>

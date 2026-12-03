@@ -954,3 +954,11 @@ html.caixa-alta #lgUser, html.caixa-alta .noup, html.caixa-alta code{text-transf
 .chemj{display:flex;gap:2px;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:2px 4px;width:max-content;max-width:100%;flex-wrap:wrap}
 .chemj button{border:0;background:none;font-size:18px;cursor:pointer;padding:2px 4px;border-radius:8px}
 .chemj button:hover{background:var(--bg)}
+/* checklist: todos / pendentes / concluídos */
+.ckseg{display:inline-flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:2px;margin-left:auto;flex-wrap:wrap}
+.ckseg button{border:0;background:none;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.ckseg button.on{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px #0002}
+.ckh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ckprog{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+html.ck-pend .cklist li.done, html.ck-pend .ckitem.done{display:none!important}
+html.ck-conc .cklist li:not(.done), html.ck-conc .ckitem:not(.done){display:none!important}
