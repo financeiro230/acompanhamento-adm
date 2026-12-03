@@ -7,7 +7,7 @@ const REC = { nenhuma:"Não repete", diaria:"Todo dia", dias_uteis:"Dias úteis 
 const getE = id => S.eventos.find(e => e.id === id) || (S.atribuidas || []).find(e => e.id === id);
 const toMin = t => { if (!t) return null; const [h,m] = t.split(":").map(Number); return h*60+m; };
 const minToHm = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
-const showDoneMissions = () => A.filt.concl !== undefined ? A.filt.concl : prefs().agConcluidas !== false;
+const showDoneMissions = () => A.soConcl ? true : A.filt.concl !== undefined ? A.filt.concl : prefs().agConcluidas !== false;
 const defColor = tipo => tipo === "missao" ? prefs().corMissao : tipo === "prazo" ? prefs().corPrazo : prefs().corEvento;
 
 /* ---------- recorrência ---------- */
@@ -90,17 +90,17 @@ function instances(from, to){
       title:pa.texto, sub:`${pa.titulo} · de ${pa.dono_nome}`, atrib:true, de:pa.dono_nome, ref:pa.titulo, color:"#7c3aed", done:false, late: dt < today });
   }
   out.push(...gInstances(from, to));
-  return out.filter(origemItemOk).sort((a,b) => a.date.localeCompare(b.date) || (a.allDay===b.allDay ? 0 : a.allDay ? -1 : 1) || (a.start??0)-(b.start??0) || a.title.localeCompare(b.title));
+  return out.filter(origemItemOk).filter(i => !A.soConcl || i.done).sort((a,b) => a.date.localeCompare(b.date) || (a.allDay===b.allDay ? 0 : a.allDay ? -1 : 1) || (a.start??0)-(b.start??0) || a.title.localeCompare(b.title));
 }
 // filtro "minhas / compartilhadas comigo / tudo junto" aplicado a cada item da agenda
 function origemItemOk(i){
   if (origemVis("agenda") === "todas") return true;
   const [k, id] = String(i.key || "").split("|");
-  let c = false;
-  if (k === "pa") c = true;
-  else if (k === "e") c = evCompart(getE(id));
-  else if (k === "d") c = demCompart(getD(id));
-  else if (k === "po") c = demCompart(getD(id.split("~")[0]));
+  let c = "minha";
+  if (k === "pa") c = "comigo";
+  else if (k === "e") c = evTipo(getE(id));
+  else if (k === "d") c = demTipo(getD(id));
+  else if (k === "po") c = demTipo(getD(id.split("~")[0]));
   return origemOk("agenda", c);
 }
 function lateList(){
@@ -114,7 +114,7 @@ function lateList(){
   passos.push(...(S.meusPassos || []).filter(pa => !pa.feito && (pa.prazo || pa.data_ref) && (pa.prazo || pa.data_ref) < today)
     .map(pa => ({ key:`pa|${pa.origem}~${pa.ref_id}~${pa.passo_id}|${pa.prazo || pa.data_ref}`, kind:"passo", id:pa.ref_id, date:pa.prazo || pa.data_ref, allDay:true, title:pa.texto, sub:`${pa.titulo} · de ${pa.dono_nome}`, atrib:true, de:pa.dono_nome, ref:pa.titulo, color:"#7c3aed", late:true })));
   const vistos = new Set();
-  return [...late, ...(A.filt.prazo ? prazos : []), ...passos].filter(origemItemOk)
+  return (A.soConcl ? [] : [...late, ...(A.filt.prazo ? prazos : []), ...passos]).filter(origemItemOk)
     .filter(i => { const k = `${i.kind}|${i.id}|${i.date}|${i.title}`; if (vistos.has(k)) return false; vistos.add(k); return true; })
     .sort((a,b) => a.date.localeCompare(b.date));
 }
@@ -156,7 +156,8 @@ function mobAgBar(){
       <h2 class="mtitle">${esc(title)}</h2>
       <button class="btn ghost nav" data-ag="next" title="Próximo dia">›</button>
       ${ymd(c) !== today ? `<button class="btn sm" data-ag="today">Hoje</button>` : ""}
-      <button class="btn sm ghost" data-ag="concl" title="${showDoneMissions() ? "Ocultar concluídas" : "Mostrar concluídas"}">${showDoneMissions() ? "👁" : "🙈"}</button>
+      ${A.soConcl ? "" : `<button class="btn sm ghost" data-ag="concl" title="${showDoneMissions() ? "Ocultar concluídas" : "Mostrar concluídas"}">${showDoneMissions() ? "👁" : "🙈"}</button>`}
+      <button class="btn sm ${A.soConcl ? "primary" : "ghost"}" data-ag="soconcl" title="Só concluídas">✅</button>
     </div>
     <div class="mstrip">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), k = ymd(d);
       return `<button data-goto="${k}" class="${k === ymd(c) ? "on" : ""} ${k === today ? "today" : ""}"><small>${WD[d.getDay()].slice(0, 3)}</small><b>${d.getDate()}</b><i class="${has.has(k) ? "has" : ""}"></i></button>`; }).join("")}</div>`;
@@ -178,7 +179,9 @@ function renderAgenda(){
         <button class="btn ghost" data-ag="next" title="Próximo">›</button>
         <h2>${esc(cap(agTitle()))}</h2>
         <div class="spacer"></div>
-        <button class="btn ${showDoneMissions() ? "" : "on-off"}" data-ag="concl" title="Mostrar ou esconder as missões já concluídas">${showDoneMissions() ? "👁 Ocultar concluídas" : "🙈 Mostrar concluídas"}</button>
+        <select class="fld agorig" data-agorigsel title="O que aparece na agenda">${ORIG_OPC.map(([k, l]) => `<option value="${k}" ${origemVis("agenda") === k ? "selected" : ""}>${k === "todas" ? "Ver: tudo junto" : k === "minhas" ? "👤 Só minhas" : k === "compartilhei" ? "↗ Compartilhei com outros" : "👥 Compartilhadas comigo"}</option>`).join("")}</select>
+        ${A.soConcl ? "" : `<button class="btn ${showDoneMissions() ? "" : "on-off"}" data-ag="concl" title="Mostrar ou esconder as missões já concluídas">${showDoneMissions() ? "👁 Ocultar concluídas" : "🙈 Mostrar concluídas"}</button>`}
+        <button class="btn ${A.soConcl ? "primary" : ""}" data-ag="soconcl" title="Ver só o que já foi concluído">✅ Só concluídas</button>
         <button class="btn" data-ag="io" title="Exportar ou importar agenda">⇅ <span class="hide-sm">Exportar / importar</span></button>
         <div class="seg">${[["mes","Mês"],["semana","Semana"],["dia","Dia"],["lista","Lista"]].map(([k,l]) => `<button data-mode="${k}" class="${A.mode===k?"on":""}">${l}</button>`).join("")}</div>
       </div>`}
@@ -380,8 +383,10 @@ document.addEventListener("change", e => {
   A.filt[f.dataset.filt] = f.checked; renderAgenda();
   if (f.dataset.filt === "concl"){ const p = prefs(); p.agConcluidas = f.checked; savePrefs(p); toast(f.checked ? "Concluídas e finalizadas aparecem na agenda." : "Concluídas e finalizadas escondidas da agenda."); }
 });
+document.addEventListener("change", e => { const sel = e.target.closest("[data-agorigsel]"); if (sel){ origemSet("agenda", sel.value); renderAgenda(); } });
 document.addEventListener("click", e => {
   const ao = e.target.closest("[data-aorig]");
+  if (e.target.closest("[data-agorigsel]")) return;
   if (ao){ origemSet("agenda", ao.dataset.aorig); renderAgenda(); return; }
   if (S.view !== "agenda" || e.target.closest("#modalRoot")) return;
   const t = e.target;
@@ -400,6 +405,7 @@ document.addEventListener("click", e => {
     if (!["mprev","mnext"].includes(a)) A.sideOpen = false;
     if (a === "side"){ const p = prefs(); p.sidebar = p.sidebar === false; savePrefs(p); $("#agSide").classList.toggle("closed", p.sidebar === false); return; }
     if (a === "io"){ openIO(); return; }
+    if (a === "soconcl"){ A.soConcl = !A.soConcl; renderAgenda(); return; }
     if (a === "concl"){ const v = !showDoneMissions(); A.filt.concl = v; const p = prefs(); p.agConcluidas = v; savePrefs(p); renderAgenda();
       toast(v ? "Concluídas e finalizadas aparecem na agenda." : "Concluídas e finalizadas escondidas da agenda."); return; }
     if (a === "atrib"){ openAtribuidas(); return; }

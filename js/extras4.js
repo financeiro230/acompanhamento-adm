@@ -167,11 +167,14 @@ async function abrirRef(n){
 }
 
 /* ---------- 💬 chat ---------- */
-const CH = { aberto: false, conv: "geral", msgs: [], recentes: [], lidos: {}, naoLidas: 0 };
+const CH = { aberto: false, conv: "geral", msgs: [], recentes: [], lidos: {}, naoLidas: 0, grupos: [], form: null, busca: null, reagir: null };
+const CH_EMOJIS = ["👍","❤️","😂","😮","😢","🙏","✅","👀"];
+const grupoDe = c => c && c.startsWith("grupo:") ? CH.grupos.find(g => "grupo:" + g.id === c) : null;
 const convDe = outro => outro ? "dm:" + [S.me.id, outro].sort().join(":") : "geral";
-const convNome = c => { if (c === "geral") return "👥 Equipe (todos)"; const ids = c.slice(3).split(":"); const o = ids.filter(x => x !== S.me.id); return o.length === 1 ? nomeDe(o[0]) : ids.map(nomeDe).join(" ↔ "); };
-const souParte = c => c === "geral" || c.includes(S.me.id);
+const convNome = c => { if (c === "geral") return "👥 Equipe (todos)"; if (c.startsWith("grupo:")){ const g = grupoDe(c); return "👥 " + (g ? g.nome : "Grupo"); } const ids = c.slice(3).split(":"); const o = ids.filter(x => x !== S.me.id); return o.length === 1 ? nomeDe(o[0]) : ids.map(nomeDe).join(" ↔ "); };
+const souParte = c => c === "geral" || (c.startsWith("grupo:") ? !!(grupoDe(c) && (grupoDe(c).membros || []).includes(S.me.id)) : c.includes(S.me.id));
 async function loadChat(){
+  try { CH.grupos = await API.chatGrupos(); } catch { CH.grupos = CH.grupos || []; }
   try { const [r, l] = await Promise.all([API.chatRecentes(), API.chatLidos()]); CH.recentes = r; CH.lidos = {}; l.forEach(x => CH.lidos[x.conversa] = x.ate); } catch { CH.recentes = CH.recentes || []; }
   chatBadge();
 }
@@ -189,31 +192,75 @@ function chatListaHtml(){
     return `<button class="chc ${CH.conv === c ? "on" : ""}" data-chc="${c}"><span class="avatar" style="background:${cor}">${c === "geral" ? "👥" : esc(initials(nome))}</span>
       <span class="chcx"><b>${esc(nome)}</b><span class="note">${u ? esc((u.de === S.me.id ? "Você: " : "") + u.texto).slice(0, 60) : "Nenhuma mensagem"}</span></span>${n ? `<b class="hbadge st">${n}</b>` : ""}</button>`; };
   const ordem = pessoas.map(p => ({ p, c: convDe(p.id) })).sort((a, z) => ((ult(z.c) || {}).criado_em || "").localeCompare((ult(a.c) || {}).criado_em || "") || a.p.nome.localeCompare(z.p.nome));
-  const sup = adminTotal() ? [...new Set(CH.recentes.map(m => m.conversa))].filter(c => !souParte(c)) : [];
-  return linha("geral", "Equipe (todos)", "var(--accent)") + ordem.map(x => linha(x.c, x.p.nome, x.p.cor)).join("")
+  const sup = adminTotal() ? [...new Set([...CH.recentes.map(m => m.conversa), ...CH.grupos.map(g => "grupo:" + g.id)])].filter(c => !souParte(c)) : [];
+  const meus = CH.grupos.filter(g => (g.membros || []).includes(S.me.id)).sort((a, z) => ((ult("grupo:" + z.id) || {}).criado_em || z.criado_em).localeCompare((ult("grupo:" + a.id) || {}).criado_em || a.criado_em));
+  return linha("geral", "Equipe (todos)", "var(--accent)")
+    + meus.map(g => linha("grupo:" + g.id, g.nome, "#0e7490").replace(`>${esc(initials(g.nome))}<`, ">👥<")).join("")
+    + `<button class="chc chnovo" data-chgnovo>＋ Novo grupo</button>`
+    + ordem.map(x => linha(x.c, x.p.nome, x.p.cor)).join("")
     + (sup.length ? `<div class="nsec" style="padding:10px 10px 4px">👁 Conversas entre membros</div>` + sup.map(c => linha(c, convNome(c), "#8a94a6")).join("") : "");
 }
 function chatMsgsHtml(){
   let dia = "";
   return CH.msgs.map(m => { const d = m.criado_em.slice(0, 10), eu = m.de === S.me.id; let sep = "";
     if (d !== dia){ dia = d; sep = `<div class="chdia">${new Date(m.criado_em).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })}</div>`; }
+    const rs = Object.entries(m.reacoes || {}).filter(([, l]) => l && l.length);
+    const pode = souParte(m.conversa);
     return sep + `<div class="chm ${eu ? "eu" : ""}" data-chm="${m.id}">${!eu ? `<div class="chq" style="color:${corDe(m.de)}">${esc(nomeDe(m.de))}</div>` : ""}<div class="cht">${linkify(m.texto)}</div>
-      <div class="chh">${new Date(m.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${eu ? ` <button class="chdel" data-chdel="${m.id}" title="Apagar">🗑</button>` : ""}</div></div>`; }).join("")
-    || `<p class="note" style="text-align:center;margin-top:30px">Nenhuma mensagem ainda. Diga oi! 👋</p>`;
+      ${rs.length ? `<div class="chrs">${rs.map(([e, l]) => `<button type="button" class="chr ${l.includes(S.me.id) ? "eu" : ""}" ${pode ? `data-chreage="${m.id}|${e}"` : "disabled"} title="${esc(l.map(nomeDe).join(", "))}">${e} ${l.length}</button>`).join("")}</div>` : ""}
+      ${CH.reagir === m.id ? `<div class="chemj">${CH_EMOJIS.map(e => `<button type="button" data-chreage="${m.id}|${e}">${e}</button>`).join("")}</div>` : ""}
+      <div class="chh">${new Date(m.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${pode ? ` <button class="chdel" data-chreagir="${m.id}" title="Reagir">☺</button>` : ""}${eu ? ` <button class="chdel" data-chdel="${m.id}" title="Apagar">🗑</button>` : ""}</div></div>`; }).join("")
+    || (CH.busca ? `<p class="note" style="text-align:center;margin-top:30px">Nenhuma mensagem encontrada.</p>` : `<p class="note" style="text-align:center;margin-top:30px">Nenhuma mensagem ainda. Diga oi! 👋</p>`);
 }
 function chatRender(){
   const p = $("#chatPan"); if (!p) return;
   const so = !souParte(CH.conv);
   p.innerHTML = `<div class="chhead"><b>💬 Chat</b><button class="x" data-chx title="Fechar">×</button></div>
     <div class="chwrap ${CH.mob ? "mob" : ""}"><div class="chlist">${chatListaHtml()}</div>
-      <div class="chconv"><div class="chtop"><button class="btn ghost sm chback" data-chback>‹</button><b>${esc(convNome(CH.conv))}</b>${so ? `<span class="note"> · só leitura</span>` : ""}</div>
+      <div class="chconv">${CH.form ? chatGrupoFormHtml() : `<div class="chtop"><button class="btn ghost sm chback" data-chback>‹</button><b>${esc(convNome(CH.conv))}</b>${so ? `<span class="note"> · só leitura</span>` : ""}
+          ${grupoDe(CH.conv) ? `<span class="note chgm" title="${esc((grupoDe(CH.conv).membros || []).map(nomeDe).join(", "))}"> · ${(grupoDe(CH.conv).membros || []).length} membros</span>${grupoDe(CH.conv).criado_por === S.me.id ? ` <button class="btn ghost sm" data-chgedit title="Editar grupo">⚙</button>` : ""}` : ""}
+          <span class="spacer"></span><button class="btn ghost sm ${CH.busca ? "on" : ""}" data-chbusca title="Pesquisar por data ou palavra">🔎</button></div>
+        ${CH.busca ? `<div class="chbusca"><input type="date" class="fld" id="chBd" value="${esc(CH.busca.data || "")}" title="Ver as mensagens deste dia"><input class="fld" id="chBt" placeholder="Palavra…" value="${esc(CH.busca.texto || "")}"><button class="btn sm primary" data-chbir>Buscar</button><button class="btn sm ghost" data-chbfim title="Voltar às mensagens recentes">✕</button></div>
+          ${CH.busca.ativa ? `<div class="chbinfo">${esc(CH.busca.ativa)} · ${CH.msgs.length} mensagem(ns) <button class="lnk" data-chbfim>voltar às recentes</button></div>` : ""}` : ""}
         <div class="chmsgs" id="chMsgs">${chatMsgsHtml()}</div>
-        ${so ? `<p class="note" style="padding:8px 12px;margin:0">Você está acompanhando esta conversa como ADM master.</p>` : `<div class="chsend"><textarea class="fld" id="chIn" rows="1" placeholder="Escreva… (Enter envia, Shift+Enter quebra linha)"></textarea><button class="btn primary" data-chsend>Enviar</button></div>`}</div></div>`;
-  const box = $("#chMsgs"); box.scrollTop = box.scrollHeight;
-  const i = $("#chIn"); if (i && !matchMedia("(max-width:700px)").matches) i.focus();
+        ${so ? `<p class="note" style="padding:8px 12px;margin:0">Você está acompanhando esta conversa como ADM master.</p>` : `<div class="chsend"><textarea class="fld" id="chIn" rows="1" placeholder="Escreva… (Enter envia, Shift+Enter quebra linha)"></textarea><button class="btn primary" data-chsend>Enviar</button></div>`}`}</div></div>`;
+  const box = $("#chMsgs"); if (box){ if (CH.manterScroll != null){ box.scrollTop = CH.manterScroll; CH.manterScroll = null; } else if (CH.busca && CH.busca.ativa) box.scrollTop = 0; else box.scrollTop = box.scrollHeight; }
+  const i = $("#chIn"); if (i && !matchMedia("(max-width:700px)").matches && !CH.busca) i.focus();
+}
+function chatGrupoFormHtml(){
+  const f = CH.form;
+  return `<div class="chtop"><button class="btn ghost sm" data-chgcancel>‹</button><b>${f.id ? "Editar grupo" : "Novo grupo"}</b></div>
+    <div class="chgform"><label class="f">Nome do grupo</label><input class="fld" id="chGn" maxlength="80" value="${esc(f.nome || "")}" placeholder="Ex.: Financeiro">
+    <label class="f" style="margin-top:10px">Membros</label>${pessoasChips("data-chgm", f.membros || [], [S.me.id])}
+    <p class="note">Você entra no grupo automaticamente. Só quem criou pode editar ou excluir o grupo.</p>
+    <div style="display:flex;gap:8px;margin-top:12px">${f.id ? `<button class="btn danger sm" data-chgdel>Excluir grupo</button>` : ""}<span class="spacer"></span><button class="btn sm" data-chgcancel>Cancelar</button><button class="btn primary sm" data-chgsave>${f.id ? "Salvar" : "Criar grupo"}</button></div></div>`;
+}
+async function chatGrupoSalvar(){
+  const f = CH.form, nome = ($("#chGn").value || "").trim();
+  const membros = [...new Set([S.me.id, ...[...document.querySelectorAll("#chatPan [data-chgm]")].filter(x => x.checked).map(x => x.dataset.chgm)])];
+  if (!nome){ toast("Dê um nome ao grupo.", true); return; }
+  if (membros.length < 2){ toast("Escolha pelo menos um membro.", true); return; }
+  try { const g = await API.chatGrupoSalvar(f.id ? { id: f.id, nome, membros, criado_por: S.me.id } : { nome, membros, criado_por: S.me.id });
+    CH.grupos = CH.grupos.filter(x => x.id !== g.id).concat(g); CH.form = null; toast(f.id ? "Grupo salvo." : "Grupo criado."); chatAbrirConv("grupo:" + g.id); }
+  catch(e){ toast("Não foi possível salvar o grupo: " + errMsg(e), true); }
+}
+async function chatBuscar(){
+  const d = $("#chBd").value, t = ($("#chBt").value || "").trim();
+  CH.busca = { data: d, texto: t };
+  if (!d && !t){ toast("Escolha uma data ou digite uma palavra.", true); return; }
+  try {
+    let ms;
+    if (d){ const ini = new Date(d + "T00:00:00"), fim = new Date(ini.getTime() + 86400000); ms = await API.chatDia(CH.conv, ini.toISOString(), fim.toISOString()); }
+    else ms = await API.chatBusca(CH.conv, t);
+    if (d && t) ms = ms.filter(m => m.texto.toLowerCase().includes(t.toLowerCase()));
+    CH.msgs = ms;
+    CH.busca.ativa = (d ? "Dia " + fmtYmd(d, { day: "2-digit", month: "2-digit", year: "numeric" }) : "") + (d && t ? " · " : "") + (t ? `com “${t}”` : "");
+    chatRender();
+  } catch(e){ toast(errMsg(e), true); }
 }
 async function chatAbrirConv(c, mostrar = true){
-  CH.conv = c; CH.mob = mostrar; CH.msgs = [];
+  if (c !== CH.conv) CH.busca = null;
+  CH.conv = c; CH.mob = mostrar; CH.msgs = []; CH.form = null; CH.reagir = null; if (CH.busca) CH.busca.ativa = "";
   chatRender();
   try { CH.msgs = await API.chatConversa(c); } catch(e){ toast(errMsg(e), true); }
   chatRender(); chatMarcar();
@@ -228,9 +275,10 @@ function chatToggle(abrir){
 }
 async function chatEnviar(){
   const i = $("#chIn"); const v = (i.value || "").trim(); if (!v) return;
-  const para = CH.conv === "geral" ? null : CH.conv.slice(3).split(":").find(x => x !== S.me.id);
+  const para = (CH.conv === "geral" || CH.conv.startsWith("grupo:")) ? null : CH.conv.slice(3).split(":").find(x => x !== S.me.id);
   i.value = ""; i.style.height = "";
   try { const m = await API.chatEnviar({ conversa: CH.conv, de: S.me.id, para, texto: v });
+    if (CH.busca && CH.busca.ativa){ CH.recentes.unshift(m); CH.busca = null; chatAbrirConv(CH.conv, CH.mob); return; }
     if (!CH.msgs.find(x => x.id === m.id)){ CH.msgs.push(m); CH.recentes.unshift(m); } chatRender(); chatMarcar(); }
   catch(e){ toast("Não foi possível enviar: " + errMsg(e), true); i.value = v; }
 }
@@ -243,11 +291,24 @@ document.addEventListener("click", e => {
   if (t.closest("[data-chback]")){ CH.mob = false; chatRender(); return; }
   const c = t.closest("[data-chc]"); if (c){ chatAbrirConv(c.dataset.chc); return; }
   if (t.closest("[data-chsend]")){ chatEnviar(); return; }
+  if (t.closest("[data-chgnovo]")){ CH.form = { nome: "", membros: [] }; CH.mob = true; chatRender(); const n = $("#chGn"); if (n) n.focus(); return; }
+  if (t.closest("[data-chgedit]")){ const g = grupoDe(CH.conv); if (g){ CH.form = { id: g.id, nome: g.nome, membros: g.membros }; chatRender(); } return; }
+  if (t.closest("[data-chgcancel]")){ CH.form = null; chatRender(); return; }
+  if (t.closest("[data-chgsave]")){ chatGrupoSalvar(); return; }
+  if (t.closest("[data-chgdel]")){ const id = CH.form.id; confirmBox("Excluir este grupo?", "A conversa do grupo some para todos os membros.", "Excluir", async () => {
+    try { await API.chatGrupoApagar(id); CH.grupos = CH.grupos.filter(g => g.id !== id); CH.form = null; chatAbrirConv("geral"); toast("Grupo excluído."); } catch(ex){ toast(errMsg(ex), true); } }); return; }
+  if (t.closest("[data-chbusca]")){ if (CH.busca){ const at = CH.busca.ativa; CH.busca = null; if (at) chatAbrirConv(CH.conv, CH.mob); else chatRender(); } else { CH.busca = { data: "", texto: "" }; chatRender(); const b = $("#chBd"); if (b) b.focus(); } return; }
+  if (t.closest("[data-chbir]")){ chatBuscar(); return; }
+  if (t.closest("[data-chbfim]")){ CH.busca = null; chatAbrirConv(CH.conv, CH.mob); return; }
+  const rg = t.closest("[data-chreagir]"); if (rg){ const box = $("#chMsgs"); CH.manterScroll = box ? box.scrollTop : null; CH.reagir = CH.reagir === rg.dataset.chreagir ? null : rg.dataset.chreagir; chatRender(); return; }
+  const re = t.closest("[data-chreage]"); if (re){ const [id, em] = re.dataset.chreage.split("|"); const box = $("#chMsgs"); CH.manterScroll = box ? box.scrollTop : null; CH.reagir = null;
+    API.rpc("chat_reagir", { p_id: id, p_emoji: em }).then(v => { [CH.msgs, CH.recentes].forEach(l => { const m = l.find(x => x.id === id); if (m) m.reacoes = v; }); const b2 = $("#chMsgs"); CH.manterScroll = b2 ? b2.scrollTop : null; chatRender(); }).catch(ex => toast(errMsg(ex), true)); chatRender(); return; }
   const d = t.closest("[data-chdel]"); if (d){ const id = d.dataset.chdel; confirmBox("Apagar esta mensagem?", "Ela some para todos.", "Apagar", async () => {
     try { await API.chatApagar(id); CH.msgs = CH.msgs.filter(m => m.id !== id); CH.recentes = CH.recentes.filter(m => m.id !== id); chatRender(); } catch(ex){ toast(errMsg(ex), true); } }); }
 });
 document.addEventListener("keydown", e => {
   if (e.target.id === "chIn" && e.key === "Enter" && !e.shiftKey){ e.preventDefault(); chatEnviar(); }
+  if ((e.target.id === "chBt" || e.target.id === "chBd") && e.key === "Enter"){ e.preventDefault(); chatBuscar(); }
 });
 document.addEventListener("input", e => { if (e.target.id === "chIn"){ e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; } });
 
@@ -258,7 +319,7 @@ function rtIniciar(){
   if (!API.canal || !S.me) return;
   RT.parar = API.canal("rt-" + S.me.id + "-" + Date.now(), [
     { table: "demandas" }, { table: "eventos" }, { table: "notas" },
-    { table: "notificacoes", filter: `para=eq.${S.me.id}` }, { table: "chat_mensagens" },
+    { table: "notificacoes", filter: `para=eq.${S.me.id}` }, { table: "chat_mensagens" }, { table: "chat_grupos" },
   ], rtEvento);
 }
 function rtEvento(tab, p){
@@ -267,7 +328,10 @@ function rtEvento(tab, p){
     if (p.eventType === "INSERT"){ NT.lista.unshift(p.new); notifBadge(); toast(`${NT_IC[p.new.tipo] || "🔔"} ${p.new.titulo}`); }
     return;
   }
+  if (tab === "chat_grupos"){ API.chatGrupos().then(g => { CH.grupos = g; if (CH.conv.startsWith("grupo:") && !grupoDe(CH.conv)) CH.conv = "geral"; chatBadge(); if (CH.aberto && !CH.form) chatRender(); }).catch(() => {}); return; }
   if (tab === "chat_mensagens"){
+    if (p.eventType === "UPDATE"){ const m = p.new; [CH.msgs, CH.recentes].forEach(l => { const x = l.find(y => y.id === m.id); if (x) Object.assign(x, m); });
+      if (CH.aberto && CH.conv === m.conversa && !CH.form){ const b = $("#chMsgs"); CH.manterScroll = b ? b.scrollTop : null; chatRender(); } return; }
     if (p.eventType === "INSERT"){
       const m = p.new; if (CH.recentes.find(x => x.id === m.id)) return;
       CH.recentes.unshift(m);
@@ -352,7 +416,7 @@ function relHtml(o){
     evFin = ev.filter(e => e.concluida_em && noP(+e.concluida_em)), evNovo = ev.filter(e => noP(+e.criado_em));
   const tabE = (titulo, lista) => lista.length ? `<h3>${titulo} <span>${lista.length}</span></h3><table><thead><tr><th>Missão</th>${o.equipe ? "<th>Pessoa</th>" : ""}<th>Dia</th><th>Prazo final</th><th>Situação</th></tr></thead><tbody>${lista.sort((a, z) => a.data.localeCompare(z.data)).map(e => `<tr><td class="ti"><b>${x(e.titulo)}</b>${e.grupo ? ` <span class="ds">(compartilhada)</span>` : ""}</td>${o.equipe ? `<td>${x(nomeDe(e.dono))}</td>` : ""}<td>${dBR(e.data)}</td><td>${dBR(e.data_fim)}</td><td>${e.concluida ? "✓ Concluída " + msBR(e.concluida_em) : (e.data < todayYmd() ? '<span class="late">Atrasada</span>' : "Pendente")}</td></tr>`).join("")}</tbody></table>` : "";
   const card = (n, l) => `<div class="cd"><b>${n}</b><span>${l}</span></div>`;
-  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório ${dBR(o.de)} a ${dBR(o.ate)} — ${x(o.escopo)}</title><style>
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório ${dBR(o.de)} a ${dBR(o.ate)} — ${x(o.escopo)}</title><style>${prefs().caixaAlta !== false ? "body{text-transform:uppercase}a{text-transform:none}" : ""}
     @page{size:A4;margin:11mm 10mm}*{box-sizing:border-box}body{font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif;color:#1f2430;font-size:9.6pt;margin:0;line-height:1.35}
     header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #2f5bea;padding-bottom:6px;margin-bottom:8px}
     h1{font-size:15pt;margin:0;color:#1d3fb8}header .m{font-size:8.5pt;color:#5b6475;text-align:right}

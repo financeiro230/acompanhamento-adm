@@ -930,3 +930,27 @@ html,body{max-width:100%;overflow-x:hidden}
 .repacts{display:flex;gap:6px}
 .repform{padding:12px;border:1.5px dashed var(--accent);border-radius:10px;background:var(--bg)}
 .tag.rep{background:#ede9fe;color:#5b21b6}
+/* atualização 19: tudo em caixa alta (preferência, padrão ligado) — só na tela; o texto salvo não muda */
+html.caixa-alta body, html.caixa-alta input, html.caixa-alta textarea, html.caixa-alta select, html.caixa-alta button{text-transform:uppercase}
+html.caixa-alta input::placeholder, html.caixa-alta textarea::placeholder{text-transform:none}
+html.caixa-alta input[type=password], html.caixa-alta input[type=email], html.caixa-alta input[type=url], html.caixa-alta a[href],
+html.caixa-alta #lgUser, html.caixa-alta .noup, html.caixa-alta code{text-transform:none}
+/* kanban: só concluídas */
+.sofin{padding:4px 2px}
+.sofinh{font-weight:700;margin:4px 0 10px}
+.sofing{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;align-items:start}
+.agorig{width:auto;max-width:220px;padding:6px 8px;font-size:13px}
+/* chat: grupos, busca e reações */
+.chc.chnovo{justify-content:center;color:var(--accent);font-weight:700;border:1px dashed var(--line);margin:4px 8px;border-radius:8px}
+.chtop{display:flex;align-items:center;gap:4px}
+.chtop .spacer{flex:1}
+.chbusca{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chbusca .fld{flex:1;min-width:120px;padding:6px 8px}
+.chbinfo{padding:6px 12px;font-size:12.5px;background:#fff7d6;border-bottom:1px solid var(--line)}
+.chgform{padding:12px;overflow:auto}
+.chrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chr{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:1px 7px;font-size:12.5px;cursor:pointer}
+.chr.eu{border-color:var(--accent);background:#eef2ff}
+.chemj{display:flex;gap:2px;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:2px 4px;width:max-content;max-width:100%;flex-wrap:wrap}
+.chemj button{border:0;background:none;font-size:18px;cursor:pointer;padding:2px 4px;border-radius:8px}
+.chemj button:hover{background:var(--bg)}

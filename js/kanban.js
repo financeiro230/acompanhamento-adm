@@ -6,7 +6,7 @@ const getD = id => S.demandas.find(d => d.id === id);
 
 const KF = { filtro: "todos" };
 function matchesFilter(it){
-  if (!origemOk("kanban", demCompart(it))) return false;
+  if (!origemOk("kanban", demTipo(it))) return false;
   const f = KF.filtro, today = todayYmd();
   if (f === "alta" || f === "p_alta") return prioKey(it.prioridade) === "alta";
   if (f === "p_media") return prioKey(it.prioridade) === "media";
@@ -108,19 +108,27 @@ function renderKanban(){
       <div class="ksearch"><span>🔎</span><input id="kSearch" placeholder="${isMob() ? "Pesquisar demandas…" : "Pesquisar no kanban (título, descrição, atualizações, passos)…"}" value="${esc(S.q||"")}">${S.q ? `<button class="ckb" data-act="kclear" title="Limpar">×</button>` : ""}</div>
       <select class="fld" id="kFiltro" style="width:auto">${[["todos","Todas"],["p_alta","▲ Prioridade alta"],["p_media","◆ Prioridade média"],["p_baixa","▼ Prioridade baixa"],["vencido","Com prazo vencido"],["semana","Prazo nos próximos 7 dias"],["semprazo","Sem prazo"]].map(([k,l]) => `<option value="${k}" ${KF.filtro===k?"selected":""}>${l}</option>`).join("")}</select>
       ${origemSegHtml("kanban", "data-korig")}
-      ${S.q || KF.filtro !== "todos" || origemVis("kanban") !== "todas" ? `<span class="note">${shown} de ${total}</span>` : ""}
+      <button class="btn ${KF.soFin ? "primary" : ""}" data-act="sofin" title="Ver só as demandas concluídas (finalizadas)">✅ Só concluídas</button>
+      ${KF.soFin ? "" : S.q || KF.filtro !== "todos" || origemVis("kanban") !== "todas" ? `<span class="note">${shown} de ${total}</span>` : ""}
       <div class="spacer"></div>
       ${isOwnSpace() ? `<button class="btn" data-act="cols" title="Meus quadros">⚙<span class="hide-sm"> Meus quadros</span></button>` : ""}</div>
-    ${mob ? mobCols() : `<div class="board" style="grid-template-columns:repeat(${ncols},minmax(230px,1fr))">${lat.length ? `<div class="stack">${lat.map(colHtml).join("")}</div>` : ""}
+    ${KF.soFin ? soFinHtml() : mob ? mobCols() : `<div class="board" style="grid-template-columns:repeat(${ncols},minmax(230px,1fr))">${lat.length ? `<div class="stack">${lat.map(colHtml).join("")}</div>` : ""}
     ${groups.map(g => g.length > 1 ? `<div class="stack">${g.map(colHtml).join("")}</div>` : colHtml(g[0])).join("")}</div>`}`;
   if (K.inlineAdd){ const t = $("#inl"); t && t.focus(); }
   const ks = $("#kSearch");
   ks.oninput = () => { const pos = ks.selectionStart; S.q = ks.value; $("#search").value = S.q; renderKanban(); const n = $("#kSearch"); n.focus(); n.setSelectionRange(pos, pos); };
   if (K.kFocus){ ks.focus(); ks.setSelectionRange(ks.value.length, ks.value.length); K.kFocus = false; }
   $("#kFiltro").onchange = e => { KF.filtro = e.target.value; renderKanban(); };
+  $$("[data-act=sofin]").forEach(b => b.onclick = () => { KF.soFin = !KF.soFin; renderKanban(); });
   $$("[data-korig]").forEach(b => b.onclick = () => { origemSet("kanban", b.dataset.korig); renderKanban(); });
   $$("[data-mcol]").forEach(b => b.onclick = () => { K.mcol = b.dataset.mcol; renderKanban(); });
   const mc = $(".mcols .on"); if (mc) mc.scrollIntoView({ block: "nearest", inline: "center" });
+}
+// "Só concluídas": as demandas finalizadas (respeita pesquisa, filtro e origem), da mais recente para a mais antiga
+function soFinHtml(){
+  const l = S.demandas.filter(i => i.status === FIN && matchesSearch(i) && matchesFilter(i)).sort((a, z) => (z.finalizado_em || 0) - (a.finalizado_em || 0));
+  return `<div class="sofin"><div class="sofinh">✅ ${l.length} demanda(s) concluída(s) <span class="note">· mais recentes primeiro · clique para abrir</span></div>
+    <div class="sofing">${l.map(it => cardHtml(it).replace('<div class="cbody">', `<div class="cbody"><div class="note" style="margin-bottom:4px">✅ Finalizada em ${it.finalizado_em ? new Date(it.finalizado_em).toLocaleDateString("pt-BR") : "—"}</div>`)).join("") || `<div class="empty">Nenhuma demanda concluída ${S.q || KF.filtro !== "todos" || origemVis("kanban") !== "todas" ? "com esse filtro" : "ainda"}.</div>`}</div></div>`;
 }
 function cardHtml(it){
   const notes = (it.historico||[]).filter(h => h.tipo === "nota");

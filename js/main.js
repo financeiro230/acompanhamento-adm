@@ -190,6 +190,7 @@ function openAparencia(){
         <div id="apCsBox" ${p.corCompart ? "" : "hidden"}>${apLinha("apCs", "corCompart", "Compartilhados", p.corCompart || "#e0457b")}</div>
         <p class="note" style="margin:4px 0 0">Clique numa bolinha para usar uma das cores de destaque, ou no quadrado para escolher outra. Compromissos com "cor padrão" mudam junto; os que têm cor própria continuam com a cor escolhida.</p></div>
       <div class="section"><label class="chk"><input type="checkbox" id="apSide" ${p.sidebar!==false?"checked":""}> Mostrar o menu lateral da agenda</label></div>
+      <div class="section"><label class="chk"><input type="checkbox" id="apCx" ${p.caixaAlta!==false?"checked":""}> Mostrar tudo em CAIXA ALTA (mesmo o que for digitado em minúsculas)</label></div>
       <p class="note" style="margin-top:14px">Suas preferências ficam salvas na sua conta e valem em qualquer computador.</p>
     </div>
     <div class="mfoot"><button class="btn ghost" id="apReset">Restaurar padrão</button><div class="spacer"></div><button class="btn" id="apCancel">Cancelar</button><button class="btn primary" id="apSave">Salvar</button></div>`, "mid", { onClose: () => { if (!saved) applyTheme(orig); } });
@@ -204,6 +205,7 @@ function openAparencia(){
   ov.addEventListener("click", e => { const b = e.target.closest("[data-appal]"); if (!b) return; const [id, k] = b.dataset.appal.split("|"); p[k] = b.dataset.c; $("#" + id).value = b.dataset.c; apMarca(id, p[k]); live(); });
   $("#apCsOn").onchange = e => { $("#apCsBox").hidden = !e.target.checked; p.corCompart = e.target.checked ? ($("#apCs").value || "#e0457b") : null; live(); };
   $("#apSide").onchange = e => { p.sidebar = e.target.checked; };
+  $("#apCx").onchange = e => { p.caixaAlta = e.target.checked; live(); };
   $("#apReset").onclick = () => { Object.assign(p, PREF_DEF); closeModal(true); saved = true; savePrefs({...p}); renderAll(); toast("Aparência restaurada."); };
   $("#apCancel").onclick = () => closeModal(true);
   $("#apSave").onclick = () => { saved = true; closeModal(true); savePrefs({...p}); renderAll(); toast("Aparência salva."); };

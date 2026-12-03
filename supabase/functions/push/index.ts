@@ -130,13 +130,17 @@ async function varrer(admin: ReturnType<typeof adminClient>, cfg: any) {
   const { data: msgs } = await admin.from("chat_mensagens").select("id,conversa,de,para,texto,criado_em").gt("criado_em", new Date(Date.now() - 3 * 60000).toISOString()).limit(100);
   if (msgs && msgs.length) {
     const { data: lidos } = await admin.from("chat_lidos").select("dono,conversa,ate").in("dono", ids);
+    const gids = [...new Set(msgs.filter((m) => String(m.conversa).startsWith("grupo:")).map((m) => String(m.conversa).slice(6)))];
+    const { data: grupos } = gids.length ? await admin.from("chat_grupos").select("id,nome,membros").in("id", gids) : { data: [] };
     for (const m of msgs) {
-      const alvos = m.para ? [m.para] : ids.filter((x) => x !== m.de);
+      const g = String(m.conversa).startsWith("grupo:") ? (grupos ?? []).find((x) => "grupo:" + x.id === m.conversa) : null;
+      if (String(m.conversa).startsWith("grupo:") && !g) continue;
+      const alvos = m.para ? [m.para] : g ? (g.membros ?? []).filter((x: string) => x !== m.de) : ids.filter((x) => x !== m.de);
       for (const a of alvos) {
         if (!ids.includes(a)) continue;
         const l = (lidos ?? []).find((x) => x.dono === a && x.conversa === m.conversa);
         if (l && l.ate >= m.criado_em) continue;
-        await avisar(a, "chat|" + m.id, { titulo: `💬 ${nomes[m.de] ?? "Mensagem"}${m.para ? "" : " · Equipe"}`, corpo: String(m.texto).slice(0, 180), tag: "chat|" + m.conversa, url: SITE });
+        await avisar(a, "chat|" + m.id, { titulo: `💬 ${nomes[m.de] ?? "Mensagem"}${m.para ? "" : g ? " · " + g.nome : " · Equipe"}`, corpo: String(m.texto).slice(0, 180), tag: "chat|" + m.conversa, url: SITE });
       }
     }
   }

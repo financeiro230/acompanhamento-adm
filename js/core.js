@@ -111,6 +111,11 @@ const API = window.API_MOCK || {
   async notifs(uid){ const { data, error } = await sb.from("notificacoes").select("*").eq("para", uid).order("criado_em", { ascending: false }).limit(150); if (error) throw error; return data || []; },
   async notifLer(id){ const { error } = await sb.from("notificacoes").update({ lida_em: new Date().toISOString() }).eq("id", id); if (error) throw error; },
   async chatRecentes(){ const { data, error } = await sb.from("chat_mensagens").select("*").order("criado_em", { ascending: false }).limit(600); if (error) throw error; return data || []; },
+  async chatDia(conv, de, ate){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).gte("criado_em", de).lt("criado_em", ate).order("criado_em", { ascending: true }).limit(500); if (error) throw error; return data || []; },
+  async chatBusca(conv, txt){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).ilike("texto", "%" + txt.replace(/[%_]/g, "") + "%").order("criado_em", { ascending: true }).limit(300); if (error) throw error; return data || []; },
+  async chatGrupos(){ const { data, error } = await sb.from("chat_grupos").select("*").order("criado_em"); if (error) throw error; return data || []; },
+  async chatGrupoSalvar(row){ const { data, error } = await sb.from("chat_grupos").upsert(row).select().single(); if (error) throw error; return data; },
+  async chatGrupoApagar(id){ const { error } = await sb.from("chat_grupos").delete().eq("id", id); if (error) throw error; },
   async chatConversa(conv){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).order("criado_em", { ascending: false }).limit(300); if (error) throw error; return (data || []).reverse(); },
   async chatEnviar(row){ const { data, error } = await sb.from("chat_mensagens").insert(row).select().single(); if (error) throw error; return data; },
   async chatApagar(id){ const { error } = await sb.from("chat_mensagens").delete().eq("id", id); if (error) throw error; },
@@ -139,11 +144,12 @@ const API = window.API_MOCK || {
 };
 
 /* ---------- preferências e tema ---------- */
-const PREF_DEF = { tema:"claro", cor:"#2f5bea", sidebar:true, corEvento:"#2f5bea", corMissao:"#1f9d61", corPrazo:"#d98a00", corGoogle:"#4285f4" };
+const PREF_DEF = { caixaAlta:true, tema:"claro", cor:"#2f5bea", sidebar:true, corEvento:"#2f5bea", corMissao:"#1f9d61", corPrazo:"#d98a00", corGoogle:"#4285f4" };
 const prefs = () => Object.assign({}, PREF_DEF, (S.me && S.me.preferencias) || {});
 function applyTheme(p){
   p = Object.assign({}, PREF_DEF, p || {});
   document.body.dataset.t = ["claro","escuro","vidro"].includes(p.tema) ? p.tema : "claro";
+  document.documentElement.classList.toggle("caixa-alta", p.caixaAlta !== false);
   const r = document.documentElement.style;
   r.setProperty("--accent", p.cor); r.setProperty("--c-evento", p.corEvento); r.setProperty("--c-missao", p.corMissao); r.setProperty("--c-prazo", p.corPrazo);
   try { localStorage.setItem("cu_theme", JSON.stringify({tema:p.tema, cor:p.cor})); } catch {}
@@ -263,16 +269,23 @@ function prazoTag(p, status){
 }
 
 /* ===== atualização 16: ver minhas demandas, as compartilhadas comigo, ou tudo junto (escolha de cada membro) ===== */
-const ORIG_OPC = [["todas","Tudo junto"],["minhas","Só minhas"],["compart","Compartilhadas comigo"]];
+const ORIG_OPC = [["todas","Tudo junto"],["minhas","Só minhas"],["compartilhei","Compartilhei com outros"],["compart","Compartilhadas comigo"]];
 function origemVis(onde){ try { const v = JSON.parse(localStorage.getItem("cu_vis_" + (S.me ? S.me.id : "")) || "{}")[onde]; return ORIG_OPC.some(o => o[0] === v) ? v : "todas"; } catch { return "todas"; } }
 function origemSet(onde, v){ try { const k = "cu_vis_" + (S.me ? S.me.id : ""); const o = JSON.parse(localStorage.getItem(k) || "{}"); o[onde] = v; localStorage.setItem(k, JSON.stringify(o)); } catch {} }
 const donoEspaco = () => S.space || (S.me && S.me.id);
-const demCompart = d => !!d && d.dono !== donoEspaco();
-const evCompart = ev => !!ev && (!!ev.grupo || (!!ev.criado_por && ev.criado_por !== ev.dono));
-function origemOk(onde, compart){ const v = origemVis(onde); return v === "todas" || (v === "compart" ? compart : !compart); }
+// tipo de origem: "comigo" (de outra pessoa), "compartilhei" (minha, com outras pessoas) ou "minha"
+const demTipo = d => !d ? "minha" : d.dono !== donoEspaco() ? "comigo" : (d.participantes || []).length ? "compartilhei" : "minha";
+const evTipo = ev => !ev ? "minha" : (ev.criado_por && ev.criado_por !== ev.dono) ? "comigo" : ev.grupo ? "compartilhei" : "minha";
+const demCompart = d => demTipo(d) === "comigo";
+const evCompart = ev => evTipo(ev) === "comigo";
+function origemOk(onde, tipo){
+  if (typeof tipo === "boolean") tipo = tipo ? "comigo" : "minha";
+  const v = origemVis(onde);
+  return v === "todas" || (v === "compart" ? tipo === "comigo" : v === "compartilhei" ? tipo === "compartilhei" : tipo !== "comigo");
+}
 function origemSegHtml(onde, attr){
   const v = origemVis(onde);
-  return `<div class="seg origseg" title="Escolha o que aparece">${ORIG_OPC.map(([k, l]) => `<button type="button" ${attr}="${k}" class="${v === k ? "on" : ""}">${k === "compart" ? "👥 " : k === "minhas" ? "👤 " : ""}${l}</button>`).join("")}</div>`;
+  return `<div class="seg origseg" title="Escolha o que aparece">${ORIG_OPC.map(([k, l]) => `<button type="button" ${attr}="${k}" class="${v === k ? "on" : ""}">${k === "compart" ? "👥 " : k === "minhas" ? "👤 " : k === "compartilhei" ? "↗ " : ""}${l}</button>`).join("")}</div>`;
 }
 
 /* ===== atualização 17: listas de histórico com "ver mais / ver menos" e texto longo com "ler mais" ===== */
