@@ -60,6 +60,9 @@ async function loadMeusPassos(){
   const alvo = (S.space && S.me && S.space !== S.me.id) ? S.space : null;
   try { S.meusPassos = alvo ? await API.rpc("passos_de", { p_alvo: alvo }) : await API.rpc("meus_passos", {}); }
   catch { S.meusPassos = alvo ? [] : (S.meusPassos || []); }
+  // compromisso compartilhado tem uma cópia por pessoa com o mesmo passo: mostra uma vez só
+  const vistos = new Set();
+  S.meusPassos = (S.meusPassos || []).filter(p => { const k = p.origem + "|" + p.passo_id; if (vistos.has(k)) return false; vistos.add(k); return true; });
 }
 function passoCard(o){
   const dt = o.prazo ? fmtYmd(o.prazo, { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
