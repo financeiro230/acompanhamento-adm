@@ -208,7 +208,7 @@ const ckOculto = () => ckModo() === "pend";
 function ckAplica(){ const m = ckModo(); document.documentElement.classList.toggle("ck-pend", m === "pend"); document.documentElement.classList.toggle("ck-conc", m === "conc"); }
 function ckSegHtml(cl){
   const l = cl || [], d = l.filter(c => c.feito).length; if (!l.length) return "";
-  const m = ckModo();
+  const m = ckModo(); ckAplica();
   return `<span class="ckseg" title="O que mostrar no checklist">${[["todos", `Todos (${l.length})`], ["pend", `Pendentes (${l.length - d})`], ["conc", `✅ Concluídos (${d})`]].map(([k, t]) => `<button type="button" data-ckm="${k}" class="${m === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
 }
 document.addEventListener("click", e => {
