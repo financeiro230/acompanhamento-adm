@@ -114,6 +114,13 @@ const API = window.API_MOCK || {
   async chatDia(conv, de, ate){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).gte("criado_em", de).lt("criado_em", ate).order("criado_em", { ascending: true }).limit(500); if (error) throw error; return data || []; },
   async chatBusca(conv, txt){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).ilike("texto", "%" + txt.replace(/[%_]/g, "") + "%").order("criado_em", { ascending: true }).limit(300); if (error) throw error; return data || []; },
   async autoria(table, id){ const { data, error } = await sb.from(table).select("criado_por,atualizado_por,criado_em,atualizado_em,historico").eq("id", id).maybeSingle(); if (error) throw error; return data; },
+  async arqSync(pai, rows){
+    if (rows.length){ const { error } = await sb.from("arquivos_indice").upsert(rows); if (error) throw error; }
+    let q = sb.from("arquivos_indice").delete().eq("dono", S.me.id).eq("pai", pai);
+    if (rows.length) q = q.not("id", "in", "(" + rows.map(r => '"' + r.id.replace(/"/g, "") + '"').join(",") + ")");
+    const { error: e2 } = await q; if (e2) throw e2;
+  },
+  async arqLista(pai){ let q = sb.from("arquivos_indice").select("*").order("tipo", { ascending: false }).order("nome"); q = pai ? q.eq("pai", pai) : q.eq("dono", S.me.id); const { data, error } = await q.limit(5000); if (error) throw error; return data || []; },
   async chatGrupos(){ const { data, error } = await sb.from("chat_grupos").select("*").order("criado_em"); if (error) throw error; return data || []; },
   async chatGrupoSalvar(row){ const { data, error } = await sb.from("chat_grupos").upsert(row).select().single(); if (error) throw error; return data; },
   async chatGrupoApagar(id){ const { error } = await sb.from("chat_grupos").delete().eq("id", id); if (error) throw error; },

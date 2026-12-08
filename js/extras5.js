@@ -239,3 +239,93 @@ document.addEventListener("DOMContentLoaded", () => {
     return r;
   };
 });
+
+/* ===================== ATUALIZAÇÃO 22: aba Arquivos sem o Google conectado =====================
+   Toda vez que a lista do Drive carrega (com o Google conectado), ela é salva no banco.
+   Sem o Google conectado, a aba mostra essa lista salva: dá para navegar nas pastas, pesquisar e abrir. */
+const FXO = { stack: [{ id: "raiz", name: "Meus arquivos" }], todos: null, comp: {}, q: "", err: "", carregando: false };
+async function fxIdxSync(){
+  if (!S.me || !FX.stack.length || FX.err) return;
+  const pai = FX.stack.length === 1 ? "raiz" : fxCur().id, now = Date.now();
+  const rows = (FX.items || []).map(f => ({ id: f.id, dono: S.me.id, pai, nome: f.name, tipo: isFolder(f) ? "pasta" : isLink(f) ? "link" : "arquivo",
+    mime: f.mimeType || null, tamanho: +f.size || null, modificado: f.modifiedTime || null,
+    link: isFolder(f) ? (f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`) : fxOpenUrl(f), atualizado_em: now }));
+  try { await API.arqSync(pai, rows); FXO.todos = null; } catch(e){ console.warn("índice de arquivos:", e); }
+}
+// uma vez por sessão (com o Drive conectado): salva a lista de todas as pastas, não só das que foram abertas
+async function fxIdxTudo(){
+  FXO.varrido = true;
+  try {
+    const raiz = await driveFolder(); const fila = [[raiz, "raiz"]]; let n = 0;
+    while (fila.length && n < 300){
+      const [id, pai] = fila.shift(); n++;
+      const q = encodeURIComponent(`'${id}' in parents and trashed=false`);
+      const r = await dFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(${FFIELDS})&pageSize=1000&spaces=drive`);
+      const fs = r.files || [], now = Date.now();
+      const rows = fs.map(f => ({ id: f.id, dono: S.me.id, pai, nome: f.name, tipo: isFolder(f) ? "pasta" : isLink(f) ? "link" : "arquivo",
+        mime: f.mimeType || null, tamanho: +f.size || null, modificado: f.modifiedTime || null,
+        link: isFolder(f) ? (f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`) : fxOpenUrl(f), atualizado_em: now }));
+      await API.arqSync(pai, rows);
+      fs.filter(isFolder).forEach(f => fila.push([f.id, f.id]));
+    }
+    FXO.todos = null;
+  } catch(e){ console.warn("índice completo de arquivos:", e); }
+}
+const fxoCur = () => FXO.stack[FXO.stack.length - 1];
+async function fxoCarregar(){
+  FXO.carregando = true; FXO.err = "";
+  try {
+    if (!FXO.todos) FXO.todos = await API.arqLista(null);
+    const c = fxoCur();
+    if (c.comp && !FXO.comp[c.id]) FXO.comp[c.id] = await API.arqLista(c.id);
+  } catch(e){ FXO.err = errMsg(e); FXO.todos = FXO.todos || []; }
+  FXO.carregando = false; if (S.view === "arquivos" && !driveReady()) renderArquivos();
+}
+function fxoHtml(){
+  const c = fxoCur(), q = FXO.q.trim().toLowerCase();
+  let itens = q ? (FXO.todos || []).filter(f => f.nome.toLowerCase().includes(q) || (f.tipo === "link" && (f.link || "").toLowerCase().includes(q)))
+    : c.comp ? (FXO.comp[c.id] || []) : (FXO.todos || []).filter(f => f.pai === c.id);
+  itens = itens.slice().sort((a, z) => (a.tipo === "pasta" ? 0 : 1) - (z.tipo === "pasta" ? 0 : 1) || a.nome.localeCompare(z.nome, "pt-BR", { numeric: true }));
+  const ic = f => f.tipo === "pasta" ? "📁" : f.tipo === "link" ? "🔗" : anxIcon({ tipo: f.mime, nome: f.nome });
+  const sub = f => f.tipo === "pasta" ? "Pasta" : f.tipo === "link" ? esc(f.link || "") : [fmtSize(+f.tamanho || 0), fxDate(f.modificado)].filter(Boolean).join(" · ");
+  const comp = (S.pastasComp || []).filter(x => x.dono !== S.me.id && (x.membros || []).includes(S.me.id));
+  const vazio = FXO.todos && !FXO.todos.length && !c.comp;
+  return `<div class="fxwrap">
+    <div class="fxoff"><div><b>📁 Lista salva dos seus arquivos</b><span class="note">O Google Drive não está conectado neste aparelho. Dá para ver, pesquisar e abrir; para enviar, renomear ou excluir, conecte o Drive.</span></div>
+      <button class="btn primary sm" id="fxCon">${driveOnPref() ? "🔄 Reconectar Google Drive" : "🔗 Conectar Google Drive"}</button></div>
+    <div class="fxbar">
+      <nav class="fxcrumbs">${q ? `<button class="on">🔎 Resultado da pesquisa</button>` : FXO.stack.map((s, i) => `${i ? `<span class="sep">›</span>` : ""}<button data-fxogo="${i}" class="${i === FXO.stack.length - 1 ? "on" : ""}">${i ? esc(s.name) : "📁 " + esc(s.name)}</button>`).join("")}</nav>
+      <div class="spacer"></div>
+      <div class="ksearch fxs"><span>🔎</span><input id="fxoQ" placeholder="Procurar em todos os seus arquivos…" value="${esc(FXO.q)}"></div>
+    </div>
+    ${FXO.err ? `<div class="banner" style="margin:10px 0">⚠ ${esc(FXO.err)}</div>` : ""}
+    ${FXO.carregando && !itens.length ? `<div class="empty" style="padding:40px"><div class="spinner" style="margin:auto"></div></div>`
+      : vazio ? `<div class="empty" style="padding:30px">Ainda não há lista salva.<br><span class="note">Conecte o Google Drive uma vez (neste ou em outro aparelho) e abra a aba Arquivos: a lista fica salva e passa a aparecer aqui mesmo sem conexão.</span></div>`
+      : itens.length ? `<div class="fxlist">${itens.map(f => f.tipo === "pasta" && !q
+          ? `<button class="fxrow fxorow" data-fxopasta="${esc(f.id)}" data-nome="${esc(f.nome)}"><span class="fxic">${ic(f)}</span><div class="fxname"><b>${esc(f.nome)}</b><span class="note">${sub(f)}</span></div><span class="btn ghost sm">›</span></button>`
+          : `<a class="fxrow" href="${esc(f.link || "#")}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="fxic">${ic(f)}</span><div class="fxname"><b>${esc(f.nome)}</b><span class="note">${sub(f)}</span></div><span class="btn ghost sm" title="Abrir">↗</span></a>`).join("")}</div>`
+      : `<div class="empty" style="padding:30px">${q ? "Nada encontrado." : "Pasta vazia."}</div>`}
+    <p class="note" style="margin-top:10px">Os arquivos abrem no Google Drive do navegador (é preciso estar com a conta Google logada no navegador, ou ter acesso à pasta compartilhada).</p>
+    ${!q && FXO.stack.length === 1 && comp.length ? `<h5 class="nsec" style="margin-top:18px">👥 Compartilhadas comigo</h5><div class="fxlist">${comp.map(x => `<button class="fxrow fxorow" data-fxocomp="${esc(x.id)}" data-nome="${esc(x.nome)}"><span class="fxic">📁</span><div class="fxname"><b>${esc(x.nome)}</b><span class="note">De ${esc(nomeDe(x.dono))}</span></div><span class="btn ghost sm">›</span></button>`).join("")}</div>` : ""}
+  </div>`;
+}
+document.addEventListener("click", e => {
+  if (S.view !== "arquivos" || driveReady()) return;
+  const t = e.target;
+  const g = t.closest("[data-fxogo]"); if (g){ FXO.stack = FXO.stack.slice(0, +g.dataset.fxogo + 1); renderArquivos(); return; }
+  const p = t.closest("[data-fxopasta]"); if (p){ FXO.stack.push({ id: p.dataset.fxopasta, name: p.dataset.nome, comp: fxoCur().comp }); FXO.q = ""; if (fxoCur().comp) fxoCarregar(); renderArquivos(); return; }
+  const c = t.closest("[data-fxocomp]"); if (c){ FXO.stack.push({ id: c.dataset.fxocomp, name: c.dataset.nome, comp: true }); fxoCarregar(); renderArquivos(); return; }
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const _load = window.fxLoad;
+  window.fxLoad = async function(){ await _load(); if (driveReady()){ await fxIdxSync(); if (!FXO.varrido) fxIdxTudo(); } };
+  const _render = window.renderArquivos;
+  window.renderArquivos = function(){
+    if (driveReady()) return _render();
+    const v = $("#v-arquivos"); if (!v) return;
+    if (!FXO.todos && !FXO.carregando) fxoCarregar();
+    v.innerHTML = fxoHtml();
+    $("#fxCon").onclick = async () => { try { await driveConnect(); FX.stack = []; toast("Google Drive conectado."); fxLoad(); } catch(ex){ toast(ex.message, true); } };
+    const qi = $("#fxoQ"); if (qi) qi.oninput = () => { const pos = qi.selectionStart; FXO.q = qi.value; renderArquivos(); const n = $("#fxoQ"); n.focus(); n.setSelectionRange(pos, pos); };
+  };
+});

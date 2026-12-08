@@ -980,3 +980,9 @@ html.ck-conc .cklist li:not(.done), html.ck-conc .ckitem:not(.done){display:none
 .agpal .apsw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
 .agpal .apsw.on{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset}
 .agpal input[type=color]{width:34px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0;background:none}
+/* arquivos sem Google conectado */
+.fxoff{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid #cdd9fb;background:#eef3ff;border-radius:12px;margin-bottom:12px}
+.fxoff .note{display:block;margin-top:2px}
+.fxrow.fxorow{width:100%;text-align:left;font:inherit;background:var(--panel);cursor:pointer}
+.fxrow.fxorow{display:flex;align-items:center;border:0;border-bottom:1px solid var(--line)}
+html.caixa-alta a.fxrow .fxname b{text-transform:uppercase}
