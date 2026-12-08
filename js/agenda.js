@@ -47,7 +47,7 @@ const isDone = (ev, date) => (ev.recorrencia && ev.recorrencia !== "nenhuma") ? 
 function instances(from, to){
   const out = [], today = todayYmd(), nowMin = new Date().getHours()*60 + new Date().getMinutes();
   for (const ev of S.eventos){
-    if (!A.filt[ev.tipo]) continue;
+    if (!A.filt[ev.tipo] || !agVisivel(ev.categoria)) continue;
     const prazoMissao = ev.tipo === "missao" && ev.recorrencia === "nenhuma" && ev.data_fim && ev.data_fim > ev.data ? ev.data_fim : null;
     for (const date of occurrences(ev, from, to)){
       const multi = ev.tipo !== "missao" && ev.recorrencia === "nenhuma" && ev.data_fim && ev.data_fim > ev.data;
@@ -60,11 +60,11 @@ function instances(from, to){
       const late = ev.tipo === "missao" && !done && (prazoMissao ? prazoMissao < today
         : (date < today || (date === today && !allDay && (end ?? 0) < nowMin)));
       out.push({ key:`e|${ev.id}|${date}`, kind:ev.tipo, id:ev.id, date, allDay, start, end, title:(ev.pessoal ? "🔒 " : "") + (ev.prioridade === "alta" ? "▲ " : "") + ev.titulo, prio: ev.prioridade || null,
-        color: (ev.grupo && prefs().corCompart) || ev.cor || defColor(ev.tipo), done, late, compart: !!ev.grupo, rec: ev.recorrencia !== "nenhuma", local: ev.local, prazo: prazoMissao });
+        color: (ev.grupo && prefs().corCompart) || ev.cor || agCor(ev.categoria) || defColor(ev.tipo), done, late, compart: !!ev.grupo, rec: ev.recorrencia !== "nenhuma", local: ev.local, prazo: prazoMissao });
     }
     if (prazoMissao && A.filt.missao && prazoMissao >= from && prazoMissao <= to && !ev.concluida){
       out.push({ key:`e|${ev.id}|${ev.data}`, kind:"limite", id:ev.id, date:prazoMissao, allDay:true, start:null, end:null,
-        title:ev.titulo, color: (ev.grupo && prefs().corCompart) || ev.cor || defColor("missao"), done:false, late: prazoMissao < today });
+        title:ev.titulo, color: (ev.grupo && prefs().corCompart) || ev.cor || agCor(ev.categoria) || defColor("missao"), done:false, late: prazoMissao < today });
     }
   }
   if (A.filt.prazo){
@@ -250,6 +250,7 @@ function renderSide(){
     ${canAssign() ? (() => { const ab = S.atribuidas.filter(e => !(e.recorrencia === "nenhuma" ? e.concluida : false)).length;
       return `<div class="sumbox"><h4>Equipe</h4><button class="sum" data-ag="atrib"><span>📤 Atribuídas por mim</span><b>${ab}</b></button></div>`; })() : ""}
     <div class="filt"><h4>Ver</h4>${origemSegHtml("agenda", "data-aorig")}</div>
+    ${agendasSideHtml()}
     <div class="filt"><h4>Mostrar</h4>
       <label class="chk"><input type="checkbox" data-filt="evento" ${A.filt.evento?"checked":""}> <span class="dot" style="background:var(--c-evento)"></span> Eventos</label>
       <label class="chk"><input type="checkbox" data-filt="missao" ${A.filt.missao?"checked":""}> <span class="dot" style="background:var(--c-missao)"></span> Missões</label>
@@ -267,6 +268,62 @@ function renderSide(){
 // sem responsável, aparece para todos que estão na demanda (dono e compartilhados)
 function passoMeuNaAgenda(c){ return !Array.isArray(c.resp) || !c.resp.length || c.resp.includes(S.space || (S.me && S.me.id)); }
 function paDup(did, cid){ return (S.meusPassos || []).some(pa => pa.origem === "demanda" && pa.ref_id === did && pa.passo_id === cid); }
+/* ---------- Minhas agendas (como no Google Agenda): agendas com nome e cor, cada uma liga/desliga ---------- */
+const AGS = { col: null };
+const agLista = () => Array.isArray(prefs().agendas) ? prefs().agendas : [];
+const agDe = id => id ? agLista().find(a => a.id === id) : null;
+const agCor = id => { const a = agDe(id); return a ? a.cor : null; };
+const agOff = () => Array.isArray(prefs().agOff) ? prefs().agOff : [];
+const agVisivel = id => !agOff().includes(agDe(id) ? id : "_principal");
+function agOpts(sel){ return `<option value="">📅 Principal</option>` + agLista().map(a => `<option value="${esc(a.id)}" ${a.id === sel ? "selected" : ""}>● ${esc(a.nome)}</option>`).join(""); }
+function agendasSideHtml(){
+  if (AGS.col === false) return "";
+  const off = agOff();
+  const linha = (id, nome, cor, ed) => `<div class="agrow"><label class="chk"><input type="checkbox" data-agvis="${esc(id)}" ${off.includes(id) ? "" : "checked"} style="accent-color:${cor}"> <span class="dot" style="background:${cor}"></span> ${esc(nome)}</label>${ed ? `<button type="button" class="agedit" data-agedit="${esc(id)}" title="Editar agenda">✏️</button>` : ""}</div>`;
+  return `<div class="filt"><h4 class="agh">Minhas agendas <button type="button" class="agadd" data-agnova title="Criar nova agenda">＋</button></h4>
+    ${linha("_principal", "Principal", "var(--accent)", false)}
+    ${agLista().map(a => linha(a.id, a.nome, a.cor, true)).join("")}
+    <button type="button" class="lnk agnova" data-agnova>＋ Criar nova agenda</button></div>`;
+}
+const AG_PAL = ["#2f5bea","#7c5cff","#0ea5a4","#1f9d61","#e0457b","#ea7a1a","#d23b3b","#334155","#f59e0b","#0891b2","#8b5cf6","#65a30d"];
+function openAgendaCat(id){
+  const a = id ? agDe(id) : null;
+  const d = a ? Object.assign({}, a) : { id: uuid(), nome: "", cor: AG_PAL[agLista().length % AG_PAL.length] };
+  const qtd = a ? S.eventos.filter(e => e.categoria === a.id).length : 0;
+  overlay(`<div class="mhead"><div class="mt">${a ? "Editar agenda" : "＋ Criar nova agenda"}</div><button class="x" data-close>×</button></div>
+    <form class="mbody" id="agF">
+      <label class="f">Nome</label><input class="fld" id="agN" maxlength="40" value="${esc(d.nome)}" placeholder="Ex.: Pagamentos, Aniversários, Reuniões" required>
+      <label class="f" style="margin-top:12px">Cor</label>
+      <div class="agpal">${AG_PAL.map(c => `<button type="button" class="apsw ${c === d.cor ? "on" : ""}" data-agcor="${c}" style="background:${c}"></button>`).join("")}<input type="color" id="agC" value="${esc(d.cor)}" title="Outra cor"></div>
+      <p class="note" style="margin:10px 0 0">Depois é só escolher esta agenda no campo "Agenda" ao criar ou editar um evento ou missão. No menu lateral você liga e desliga cada agenda.</p>
+      ${a ? `<p class="note" style="margin:6px 0 0">${qtd} item(ns) nesta agenda.</p>` : ""}
+      <div style="display:flex;gap:8px;margin-top:14px">${a ? `<button type="button" class="btn danger sm" data-agdel>Excluir agenda</button>` : ""}<span style="flex:1"></span><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">${a ? "Salvar" : "Criar agenda"}</button></div>
+    </form>`, "small");
+  const marca = c => { $("#agC").value = c; $$("[data-agcor]").forEach(b => b.classList.toggle("on", b.dataset.agcor === c)); };
+  $$("[data-agcor]").forEach(b => b.onclick = () => marca(b.dataset.agcor));
+  $("#agC").oninput = e => marca(e.target.value);
+  setTimeout(() => $("#agN").focus(), 30);
+  const del = $("[data-agdel]");
+  if (del) del.onclick = () => confirmBox(`Excluir a agenda "${a.nome}"?`, "Os eventos e missões dela não são apagados: voltam para a agenda Principal.", "Excluir", async () => {
+    const p = prefs(); p.agendas = agLista().filter(x => x.id !== a.id); p.agOff = agOff().filter(x => x !== a.id); await savePrefs(p);
+    const evs = S.eventos.filter(e => e.categoria === a.id);
+    for (const e of evs){ e.categoria = null; persist("eventos", e); }
+    closeModal(true); renderAgenda(); toast("Agenda excluída.");
+  });
+  $("#agF").onsubmit = async e => {
+    e.preventDefault(); const nome = $("#agN").value.trim(); if (!nome) return;
+    d.nome = nome; d.cor = $("#agC").value;
+    const p = prefs(); const l = agLista().filter(x => x.id !== d.id); l.splice(a ? agLista().findIndex(x => x.id === d.id) : l.length, 0, d); p.agendas = l; await savePrefs(p);
+    closeModal(true); renderAgenda(); toast(a ? "Agenda salva." : `Agenda "${nome}" criada.`);
+  };
+}
+document.addEventListener("change", e => { const c = e.target.closest && e.target.closest("[data-agvis]"); if (!c) return;
+  const p = prefs(), id = c.dataset.agvis; const off = new Set(agOff()); if (c.checked) off.delete(id); else off.add(id); p.agOff = [...off]; savePrefs(p); renderAgenda(); });
+document.addEventListener("click", e => {
+  const n = e.target.closest && e.target.closest("[data-agnova]"); if (n){ e.preventDefault(); openAgendaCat(null); return; }
+  const ed = e.target.closest && e.target.closest("[data-agedit]"); if (ed){ e.preventDefault(); openAgendaCat(ed.dataset.agedit); }
+});
+document.addEventListener("DOMContentLoaded", () => setTimeout(async () => { try { AGS.col = await API.temColuna("eventos", "categoria"); } catch { AGS.col = false; } if (S.view === "agenda" && S.me) renderAgenda(); }, 1500));
 function respNomes(r){
   if (!Array.isArray(r) || !r.length) return "";
   return r.map(id => { const p = (S.perfis || []).find(x => x.id === id) || ((S.equipe || []).find ? (S.equipe || []).find(x => x.id === id) : null); return p ? String(p.nome).split(" ")[0] : "membro"; }).join(", ");
@@ -511,7 +568,7 @@ document.addEventListener("click", e => {
 function openEventoPeek(id, date){
   const ev = getE(id); if (!ev) return;
   const ctx = date || ev.data, done = isDone(ev, ctx);
-  const col = ev.cor || defColor(ev.tipo);
+  const col = ev.cor || agCor(ev.categoria) || defColor(ev.tipo);
   const when = (() => { const d = cap(fmtYmd(ctx, {weekday:"long", day:"numeric", month:"long"}));
     if (!ev.hora_inicio) return d + (ev.tipo !== "missao" && ev.data_fim ? ` até ${fmtYmd(ev.data_fim)}` : " · dia todo");
     return `${d} · ${hm(ev.hora_inicio)}${ev.hora_fim ? " – " + hm(ev.hora_fim) : ""}`; })();
@@ -633,7 +690,8 @@ function openEvento(id, pre = {}, dateCtx = null){
       <div class="section"><label class="f">📎 Anexos</label>${anexosHtml("e", ev.id)}</div>`
         : `<p class="note section">💬 Atualizações e 📎 anexos ficam disponíveis depois de salvar o compromisso.</p>`}
       ${(!ev ? S.space === S.me.id : (ev.dono === S.me.id && !ev.grupo)) ? `<div class="section"><label class="chk"><input type="checkbox" id="evPes" ${d.pessoal ? "checked" : ""}> 🔒 <b>Pessoal</b> — só você vê (não aparece para administradores nem para quem atribui)</label></div>` : ""}
-      <div class="section"><label class="f">Prioridade</label><select class="fld" id="evPri" style="max-width:220px">${prioOpts(d.prioridade)}</select></div>
+      <div class="grid2 section"><div><label class="f">Prioridade</label><select class="fld" id="evPri">${prioOpts(d.prioridade)}</select></div>
+        ${AGS.col ? `<div><label class="f">Agenda</label><select class="fld" id="evCat">${agOpts(d.categoria)}</select></div>` : ""}</div>
       ${ev ? evPessoasHtml(ev) : ""}
       <div class="section"><label class="f">Cor</label><div id="evCorBox">${swatchesHtml(d.cor, "cor", defColor(d.tipo))}</div>
         <p class="note" style="margin:6px 0 0">A primeira opção (quadriculada) segue a cor padrão, que você muda em 🎨 Aparência. As outras deixam a cor fixa.</p></div>
@@ -731,6 +789,7 @@ function openEvento(id, pre = {}, dateCtx = null){
       descricao: $("#evDesc").value.trim(), cor: swValue(ov), recorrencia: recV, recorrencia_ate: ra,
       rec_dias: recV === "dias_semana" ? recDias : [], rec_datas: recV === "datas" ? [...new Set(recDatas)].filter(x => x !== data).sort() : [],
       checklist: d.checklist, prioridade: $("#evPri").value || null, atualizado_em: now };
+    if ($("#evCat")) base.categoria = $("#evCat").value || null;
     const pessoasSel = ev ? evPessoasPick() : null;
     if (pessoasSel && !pessoasSel.length){ toast("Deixe pelo menos uma pessoa no compromisso.", true); return; }
     if (ev && $("#evConjEdit")) base.conclusao_conjunta = $("#evConjEdit").checked;

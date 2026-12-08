@@ -968,3 +968,15 @@ html.ck-conc .cklist li:not(.done), html.ck-conc .ckitem:not(.done){display:none
 .autoria details{margin-top:6px}
 .autoria summary{cursor:pointer;font-weight:600;color:var(--accent)}
 .a2kbar{display:flex;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+/* Minhas agendas */
+.agh{display:flex;align-items:center;justify-content:space-between}
+.agadd{border:0;background:none;color:var(--accent);font-size:16px;font-weight:700;cursor:pointer;padding:0 4px;line-height:1}
+.agrow{display:flex;align-items:center;justify-content:space-between}
+.agrow .agedit{border:0;background:none;cursor:pointer;font-size:12px;opacity:0;padding:2px 4px}
+.agrow:hover .agedit{opacity:.8}
+@media (hover:none){.agrow .agedit{opacity:.7}}
+.lnk.agnova{background:none;border:0;padding:4px 0 0;color:var(--accent);font-weight:600;font-size:12.5px;cursor:pointer}
+.agpal{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.agpal .apsw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.agpal .apsw.on{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset}
+.agpal input[type=color]{width:34px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0;background:none}
