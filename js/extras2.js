@@ -281,12 +281,23 @@ async function fxShareFolder(f){
   overlay(`<div class="mhead"><div class="mt">👥 Compartilhar a pasta "${esc(f.name)}"</div><button class="x" data-close>×</button></div>
     <form class="mbody" id="shF"><p class="note" style="margin-top:0">Quem você marcar recebe acesso de edição à pasta no Google Drive (e um e-mail do Google) e passa a ver a pasta em "Compartilhadas comigo", na aba Arquivos.</p>
       <div class="who">${equipe.filter(p => p.id !== S.me.id).map(p => `<label><input type="checkbox" data-shp="${p.id}" data-em="${esc(p.google_email)}" ${atuais.includes(p.id) ? "checked" : ""}><span class="mini-av" style="background:${p.cor}">${esc(initials(p.nome))}</span>${esc(p.nome)} <span class="note">${esc(p.google_email)}</span></label>`).join("") || `<span class="note">Ninguém da equipe conectou o Google ainda.</span>`}</div>
-      ${semEmail.length ? `<p class="note">Sem e-mail Google cadastrado (não dá para compartilhar ainda): ${semEmail.map(p => esc(p.nome)).join(", ")}. O administrador pode cadastrar o e-mail em Equipe → Editar.</p>` : ""}
+      ${semEmail.length ? (isAdmin()
+        ? `<div class="shsem"><b>Sem e-mail Google cadastrado</b><p class="note" style="margin:2px 0 8px">O Google Drive só compartilha com um e-mail de conta Google (Gmail ou e-mail da empresa no Google). Digite o e-mail da pessoa e marque a caixinha: ele fica salvo no cadastro dela.</p>
+          ${semEmail.map(p => `<label class="shnovo"><input type="checkbox" data-shnovo="${p.id}"><span class="mini-av" style="background:${p.cor || "#8a94a6"}">${esc(initials(p.nome))}</span><span class="shn">${esc(p.nome)}</span><input class="fld" type="email" data-shem="${p.id}" placeholder="e-mail Google de ${esc(p.nome.split(" ")[0].toLowerCase())}"></label>`).join("")}</div>`
+        : `<p class="note">Ainda sem e-mail Google: ${semEmail.map(p => esc(p.nome)).join(", ")}. Para receber pastas, a pessoa conecta o Google na conta dela (menu da conta → Conexão com o Google), ou o administrador cadastra o e-mail em Equipe → Editar.</p>`) : ""}
       <div class="err" id="shE"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary" id="shOk">Salvar</button></div></form>`, "small");
+  $$("[data-shem]").forEach(i => i.addEventListener("input", () => { const c = $(`[data-shnovo="${i.dataset.shem}"]`); if (c) c.checked = !!i.value.trim(); }));
   $("#shF").onsubmit = async ev => {
     ev.preventDefault(); const b = $("#shOk"); b.disabled = true;
     const sel = $$("[data-shp]").filter(c => c.checked).map(c => ({ id: c.dataset.shp, email: c.dataset.em }));
+    // e-mails novos digitados aqui (administrador): salva no cadastro e inclui no compartilhamento
+    for (const c of $$("[data-shnovo]").filter(c => c.checked)){
+      const em = ($(`[data-shem="${c.dataset.shnovo}"]`).value || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ $("#shE").textContent = "Digite um e-mail válido para " + nomeDe(c.dataset.shnovo) + "."; b.disabled = false; return; }
+      try { await API.rpc("admin_definir_google_email", { p_id: c.dataset.shnovo, p_email: em }); } catch(ex){ $("#shE").textContent = "Não foi possível salvar o e-mail de " + nomeDe(c.dataset.shnovo) + ": " + errMsg(ex); b.disabled = false; return; }
+      sel.push({ id: c.dataset.shnovo, email: em }); equipe.push({ id: c.dataset.shnovo, google_email: em });
+    }
     try {
       const perms = (await dFetch(`https://www.googleapis.com/drive/v3/files/${f.id}/permissions?fields=permissions(id,emailAddress,role)`)).permissions || [];
       for (const s of sel) if (!perms.find(p => (p.emailAddress || "").toLowerCase() === s.email.toLowerCase()))

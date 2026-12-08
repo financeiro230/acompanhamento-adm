@@ -986,3 +986,7 @@ html.ck-conc .cklist li:not(.done), html.ck-conc .ckitem:not(.done){display:none
 .fxrow.fxorow{width:100%;text-align:left;font:inherit;background:var(--panel);cursor:pointer}
 .fxrow.fxorow{display:flex;align-items:center;border:0;border-bottom:1px solid var(--line)}
 html.caixa-alta a.fxrow .fxname b{text-transform:uppercase}
+.shsem{margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:10px;background:var(--bg)}
+.shnovo{display:flex;align-items:center;gap:8px;margin:6px 0}
+.shnovo .shn{min-width:80px;font-weight:600}
+.shnovo .fld{flex:1;padding:6px 8px;text-transform:none}
