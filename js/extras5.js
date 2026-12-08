@@ -172,3 +172,70 @@ document.addEventListener("DOMContentLoaded", () => {
   repChecaColuna();
   setInterval(() => { if (S.me && document.visibilityState === "visible") repGerar(); }, 30 * 60 * 1000);
 });
+
+/* ===================== ATUALIZAÇÃO 20: levar um compromisso/missão da agenda para o kanban =====================
+   Cria uma demanda com o título, a descrição, o checklist, as atualizações e as pessoas do compromisso.
+   Opcionalmente tira o compromisso da agenda. */
+async function agendaParaKanban(evId){
+  const ev = getE(evId); if (!ev) return;
+  let part = [];
+  if (ev.grupo){ try { part = (await API.rpc("grupo_participantes", { g: ev.grupo })) || []; } catch {} }
+  const outros = [...new Set(part.map(p => p.dono))].filter(x => x && x !== (isOwnSpace() ? S.space : S.me.id));
+  const cl = ev.checklist || [], notas = (ev.historico || []).filter(h => h.tipo === "nota");
+  const prazo = (ev.tipo === "missao" && ev.data_fim) ? ev.data_fim : ev.data;
+  const podeApagarTodos = !ev.grupo || ev.criado_por === S.me.id || isAdmin();
+  closeModal(true);
+  const ov = overlay(`<div class="mhead"><div class="mt">📋 Levar para o kanban</div><button class="x" data-close>×</button></div>
+    <form class="mbody" id="a2kF">
+      <p class="note" style="margin:0 0 10px">Cria uma demanda no kanban a partir de "${esc(ev.titulo)}".</p>
+      <label class="f">Título da demanda</label><input class="fld" id="a2kT" value="${esc(ev.titulo)}" required>
+      <div class="grid2" style="margin-top:10px">
+        <div><label class="f">Coluna</label><select class="fld" id="a2kC">${COLS.filter(c => c.key !== FIN).map(c => `<option value="${c.key}" ${c.key === firstMain() ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></div>
+        <div><label class="f">Prazo</label><input class="fld" type="date" id="a2kP" value="${esc(prazo || "")}"></div>
+      </div>
+      <div style="margin-top:12px;display:grid;gap:6px">
+        ${cl.length ? `<label class="chk"><input type="checkbox" id="a2kK" checked> Levar o checklist (${cl.length} passo(s), com responsáveis e prazos)</label>` : ""}
+        ${notas.length ? `<label class="chk"><input type="checkbox" id="a2kN" checked> Levar as atualizações (${notas.length})</label>` : ""}
+        ${outros.length ? `<label class="chk"><input type="checkbox" id="a2kS" checked> Compartilhar a demanda com quem está no compromisso (${outros.map(nomeDe).map(esc).join(", ")})</label>` : ""}
+        <label class="chk"><input type="checkbox" id="a2kR" ${!ev.grupo ? "checked" : ""} ${podeApagarTodos ? "" : "disabled"}> Tirar da agenda${ev.grupo ? " de todos que estão no compromisso" : ""}</label>
+        ${!podeApagarTodos ? `<p class="note" style="margin:0">Só quem criou o compromisso compartilhado pode tirá-lo da agenda de todos.</p>` : ""}
+      </div>
+      <div class="err" id="a2kE"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">📋 Criar demanda</button></div>
+    </form>`, "mid");
+  $("#a2kF").onsubmit = async e => {
+    e.preventDefault();
+    const titulo = $("#a2kT").value.trim(); if (!titulo){ $("#a2kE").textContent = "Coloque o título."; return; }
+    const now = Date.now(), dono = isOwnSpace() ? S.space : S.me.id;
+    const quando = fmtYmd(ev.data, { day: "2-digit", month: "2-digit", year: "numeric" }) + (ev.hora_inicio ? " " + hm(ev.hora_inicio) : "");
+    const desc = [ev.descricao || "", ev.local ? "Local: " + ev.local : "", `Veio da agenda: ${ev.tipo === "missao" ? "missão" : "compromisso"} de ${quando}.`].filter(Boolean).join("\n");
+    const it = { id: uuid(), dono, titulo, descricao: desc, status: $("#a2kC").value, prioridade: ev.prioridade || "normal", cor: null, anexos: [...(ev.anexos || [])],
+      prazo: $("#a2kP").value || null, participantes: ($("#a2kS") && $("#a2kS").checked) ? outros : [],
+      checklist: ($("#a2kK") && $("#a2kK").checked) ? cl.map(c => ({ id: uuid(), texto: c.texto, feito: !!c.feito, em: now, feitoEm: c.feitoEm || null, feitoPor: c.feitoPor || null, resp: c.resp || [], prazo: c.prazo || null })) : [],
+      criado_em: now, atualizado_em: now, finalizado_em: null, criado_por: S.me.id,
+      historico: [actorTag({ tipo: "criado", em: now, texto: `Criada a partir da agenda ("${ev.titulo}", ${quando})` }),
+        ...(($("#a2kN") && $("#a2kN").checked) ? notas.map(n => Object.assign({}, n)) : [])] };
+    const tirar = $("#a2kR").checked && !$("#a2kR").disabled;
+    closeModal(true);
+    if (dono === S.space) S.demandas.push(it);
+    try { await persist("demandas", it); } catch(ex){ toast("Não foi possível criar a demanda: " + errMsg(ex), true); return; }
+    if (tirar) await deleteEvento(ev);
+    toast("Demanda criada no kanban." + (tirar ? " O compromisso saiu da agenda." : ""));
+    setView("kanban"); renderAll();
+    if (getD(it.id)) openDemanda(it.id);
+  };
+}
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-a2k]"); if (b){ e.preventDefault(); agendaParaKanban(b.dataset.a2k); } });
+document.addEventListener("DOMContentLoaded", () => {
+  const _peek = window.openEventoPeek;
+  window.openEventoPeek = function(id, date){
+    const r = _peek(id, date);
+    const ev = getE(id), box = document.querySelector("#modalRoot .mbody");
+    if (ev && box && !soLeitura() && !box.querySelector("[data-a2k]")){
+      const d = document.createElement("div"); d.className = "a2kbar";
+      d.innerHTML = `<button type="button" class="btn sm" data-a2k="${ev.id}" title="Criar uma demanda no kanban com este ${ev.tipo === "missao" ? "missão" : "compromisso"}">📋 Levar para o kanban</button>`;
+      box.appendChild(d);
+    }
+    return r;
+  };
+});

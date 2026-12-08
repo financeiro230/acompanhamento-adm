@@ -962,3 +962,9 @@ html.caixa-alta #lgUser, html.caixa-alta .noup, html.caixa-alta code{text-transf
 .ckprog{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 html.ck-pend .cklist li.done, html.ck-pend .ckitem.done{display:none!important}
 html.ck-conc .cklist li:not(.done), html.ck-conc .ckitem:not(.done){display:none!important}
+/* autoria: quem cadastrou / alterou */
+.autoria{margin-top:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:12.5px}
+.autoria .autq{line-height:1.5}
+.autoria details{margin-top:6px}
+.autoria summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.a2kbar{display:flex;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}

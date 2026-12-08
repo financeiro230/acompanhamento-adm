@@ -115,10 +115,11 @@ function openInfoItem(id){
     : `<div ${k === "obs" ? 'class="full"' : ""}><label class="f">${l}</label><input class="fld" data-iff="${k}" type="${t || "text"}" value="${esc(d.dados[k] || "")}" ${k === T.grupo ? 'list="ifSug" style="text-transform:uppercase"' : ""} autocomplete="off"></div>`;
   overlay(`<div class="mhead"><div class="mt">${it ? "Editar" : "＋ Novo"} · ${T.i} ${esc(p.nome)}</div>${it ? `<button class="x" data-ifdel title="Excluir">🗑</button>` : ""}<button class="x" data-close>×</button></div>
     <form class="mbody" id="iiF"><div class="ifform">${T.campos.map(campo).join("")}</div><datalist id="ifSug">${sug.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
-      ${it ? `<p class="note" style="margin:10px 0 0">Última edição ${fmt(it.atualizado_em)}${it.atualizado_por ? " por " + esc(it.atualizado_por) : ""}.</p>` : ""}
+      ${it ? autoriaBox() : ""}
       <div class="err" id="iiE"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">Salvar</button></div></form>`, "mid", { dirty: () => true });
   setTimeout(() => { const f = $$("[data-iff]")[it ? 1 : (d.dados[T.grupo] ? 1 : 0)]; f && f.focus(); }, 30);
+  if (it) autoriaCarregar("infos", it.id, it.dono);
   $("[data-ifeye]") && ($("[data-ifeye]").onclick = e => { const i = e.target.closest(".pwrap").querySelector("input"); i.type = i.type === "password" ? "text" : "password"; });
   const del = $("[data-ifdel]");
   if (del) del.onclick = () => confirmBox("Excluir este item?", T.titulo(d.dados), "Excluir", async () => {

@@ -113,6 +113,7 @@ const API = window.API_MOCK || {
   async chatRecentes(){ const { data, error } = await sb.from("chat_mensagens").select("*").order("criado_em", { ascending: false }).limit(600); if (error) throw error; return data || []; },
   async chatDia(conv, de, ate){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).gte("criado_em", de).lt("criado_em", ate).order("criado_em", { ascending: true }).limit(500); if (error) throw error; return data || []; },
   async chatBusca(conv, txt){ const { data, error } = await sb.from("chat_mensagens").select("*").eq("conversa", conv).ilike("texto", "%" + txt.replace(/[%_]/g, "") + "%").order("criado_em", { ascending: true }).limit(300); if (error) throw error; return data || []; },
+  async autoria(table, id){ const { data, error } = await sb.from(table).select("criado_por,atualizado_por,criado_em,atualizado_em,historico").eq("id", id).maybeSingle(); if (error) throw error; return data; },
   async chatGrupos(){ const { data, error } = await sb.from("chat_grupos").select("*").order("criado_em"); if (error) throw error; return data || []; },
   async chatGrupoSalvar(row){ const { data, error } = await sb.from("chat_grupos").upsert(row).select().single(); if (error) throw error; return data; },
   async chatGrupoApagar(id){ const { error } = await sb.from("chat_grupos").delete().eq("id", id); if (error) throw error; },
@@ -310,3 +311,16 @@ document.addEventListener("click", e => {
   const tx = e.target.closest("[data-tlxt]");
   if (tx){ e.preventDefault(); const w = tx.previousElementSibling; if (!w) return; const ab = w.classList.toggle("open"); tx.textContent = ab ? "ler menos ▴" : "ler mais ▾"; }
 });
+
+/* ===== atualização 20: quem cadastrou / quem alterou (contatos e informações) ===== */
+function autoriaBox(){ return `<div class="autoria" id="autoriaBox"><span class="note">Carregando histórico…</span></div>`; }
+async function autoriaCarregar(table, id, donoId){
+  const box = document.getElementById("autoriaBox"); if (!box) return;
+  let r = null; try { r = await API.autoria(table, id); } catch {}
+  const b2 = document.getElementById("autoriaBox"); if (!b2) return;
+  if (!r){ b2.innerHTML = ""; return; }
+  const quem = r.criado_por || (donoId ? nomeDe(donoId) : "—");
+  const h = [...(Array.isArray(r.historico) ? r.historico : [])].sort((a, z) => z.em - a.em);
+  b2.innerHTML = `<div class="autq">📝 Cadastrado por <b>${esc(quem)}</b>${r.criado_em ? " em " + fmt(r.criado_em) : ""}${r.atualizado_por && h.some(x => x.tipo === "edicao") ? ` · ✏️ Última alteração por <b>${esc(r.atualizado_por)}</b> em ${fmt(r.atualizado_em)}` : ""}</div>
+    ${h.length ? `<details class="autd"><summary>🕓 Histórico de alterações (${h.length})</summary>${tlLista("aut-" + table, h, x => `<li class="${x.tipo === "criado" ? "criado" : "edit"}"><div class="tl-when">${fmt(x.em)}${x.por ? " · por " + esc(x.por) : ""}</div>${tlTexto(x.texto)}</li>`)}</details>` : ""}`;
+}

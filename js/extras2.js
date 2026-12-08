@@ -369,10 +369,12 @@ function openContato(id){
       <div class="grid2" style="margin-top:10px">${f("whatsapp", "WhatsApp", "(81) 9 9999-9999", "tel")}${f("telefone", "Telefone", "", "tel")}</div>
       <div style="margin-top:10px">${f("email", "E-mail", "", "email")}</div>
       <label class="f" style="margin-top:10px">Observações</label><textarea class="fld" data-ctf="obs" rows="3" ${ro ? "disabled" : ""}>${esc(d.obs || "")}</textarea>
-      ${ro ? `<p class="note">Cadastrado por ${esc(nomeDe(d.dono))}. Só essa pessoa (ou um administrador) pode alterar.</p>` : ctShareHtml(d.compartilhado, d.membros)}
+      ${ro ? `<p class="note">Só quem cadastrou (ou um administrador) pode alterar.</p>` : ctShareHtml(d.compartilhado, d.membros)}
+      ${c ? autoriaBox() : ""}
       <div class="err" id="ctE"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="btn" data-close>${ro ? "Fechar" : "Cancelar"}</button>${ro ? "" : `<button class="btn primary">Salvar</button>`}</div></form>`, "mid");
   if (!ro) ctShareBind(ov);
+  if (c) autoriaCarregar("contatos", c.id, c.dono);
   setTimeout(() => { const i = $('[data-ctf="nome"]'); if (i && !ro) i.focus(); }, 30);
   const del = $('[data-ctx="del"]');
   if (del) del.onclick = () => confirmBox(`Excluir ${d.nome}?`, "O contato sai da lista de todos.", "Excluir", async () => {
