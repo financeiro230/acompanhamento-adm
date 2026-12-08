@@ -60,11 +60,11 @@ function instances(from, to){
       const late = ev.tipo === "missao" && !done && (prazoMissao ? prazoMissao < today
         : (date < today || (date === today && !allDay && (end ?? 0) < nowMin)));
       out.push({ key:`e|${ev.id}|${date}`, kind:ev.tipo, id:ev.id, date, allDay, start, end, title:(ev.pessoal ? "🔒 " : "") + (ev.prioridade === "alta" ? "▲ " : "") + ev.titulo, prio: ev.prioridade || null,
-        color: (ev.grupo && prefs().corCompart) || ev.cor || agCor(ev.categoria) || defColor(ev.tipo), done, late, compart: !!ev.grupo, rec: ev.recorrencia !== "nenhuma", local: ev.local, prazo: prazoMissao });
+        color: agCor(ev.categoria) || (ev.grupo && prefs().corCompart) || ev.cor || defColor(ev.tipo), done, late, compart: !!ev.grupo, rec: ev.recorrencia !== "nenhuma", local: ev.local, prazo: prazoMissao });
     }
     if (prazoMissao && A.filt.missao && prazoMissao >= from && prazoMissao <= to && !ev.concluida){
       out.push({ key:`e|${ev.id}|${ev.data}`, kind:"limite", id:ev.id, date:prazoMissao, allDay:true, start:null, end:null,
-        title:ev.titulo, color: (ev.grupo && prefs().corCompart) || ev.cor || agCor(ev.categoria) || defColor("missao"), done:false, late: prazoMissao < today });
+        title:ev.titulo, color: agCor(ev.categoria) || (ev.grupo && prefs().corCompart) || ev.cor || defColor("missao"), done:false, late: prazoMissao < today });
     }
   }
   if (A.filt.prazo){
@@ -295,7 +295,7 @@ function openAgendaCat(id){
       <label class="f">Nome</label><input class="fld" id="agN" maxlength="40" value="${esc(d.nome)}" placeholder="Ex.: Pagamentos, Aniversários, Reuniões" required>
       <label class="f" style="margin-top:12px">Cor</label>
       <div class="agpal">${AG_PAL.map(c => `<button type="button" class="apsw ${c === d.cor ? "on" : ""}" data-agcor="${c}" style="background:${c}"></button>`).join("")}<input type="color" id="agC" value="${esc(d.cor)}" title="Outra cor"></div>
-      <p class="note" style="margin:10px 0 0">Depois é só escolher esta agenda no campo "Agenda" ao criar ou editar um evento ou missão. No menu lateral você liga e desliga cada agenda.</p>
+      <p class="note" style="margin:10px 0 0">Depois é só escolher esta agenda no campo "Agenda" ao criar ou editar um evento ou missão: o item fica sempre com a cor da agenda. No menu lateral você liga e desliga cada agenda.</p>
       ${a ? `<p class="note" style="margin:6px 0 0">${qtd} item(ns) nesta agenda.</p>` : ""}
       <div style="display:flex;gap:8px;margin-top:14px">${a ? `<button type="button" class="btn danger sm" data-agdel>Excluir agenda</button>` : ""}<span style="flex:1"></span><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">${a ? "Salvar" : "Criar agenda"}</button></div>
     </form>`, "small");
@@ -568,7 +568,7 @@ document.addEventListener("click", e => {
 function openEventoPeek(id, date){
   const ev = getE(id); if (!ev) return;
   const ctx = date || ev.data, done = isDone(ev, ctx);
-  const col = ev.cor || agCor(ev.categoria) || defColor(ev.tipo);
+  const col = agCor(ev.categoria) || ev.cor || defColor(ev.tipo);
   const when = (() => { const d = cap(fmtYmd(ctx, {weekday:"long", day:"numeric", month:"long"}));
     if (!ev.hora_inicio) return d + (ev.tipo !== "missao" && ev.data_fim ? ` até ${fmtYmd(ev.data_fim)}` : " · dia todo");
     return `${d} · ${hm(ev.hora_inicio)}${ev.hora_fim ? " – " + hm(ev.hora_fim) : ""}`; })();
@@ -693,7 +693,8 @@ function openEvento(id, pre = {}, dateCtx = null){
       <div class="grid2 section"><div><label class="f">Prioridade</label><select class="fld" id="evPri">${prioOpts(d.prioridade)}</select></div>
         ${AGS.col ? `<div><label class="f">Agenda</label><select class="fld" id="evCat">${agOpts(d.categoria)}</select></div>` : ""}</div>
       ${ev ? evPessoasHtml(ev) : ""}
-      <div class="section"><label class="f">Cor</label><div id="evCorBox">${swatchesHtml(d.cor, "cor", defColor(d.tipo))}</div>
+      <p class="note section hidden" id="evCorAg">🎨 A cor vem da agenda escolhida.</p>
+      <div class="section" id="evCorSec"><label class="f">Cor</label><div id="evCorBox">${swatchesHtml(d.cor, "cor", defColor(d.tipo))}</div>
         <p class="note" style="margin:6px 0 0">A primeira opção (quadriculada) segue a cor padrão, que você muda em 🎨 Aparência. As outras deixam a cor fixa.</p></div>
       ${ev ? (isAdmin() && !ev.grupo && !evPessoasHtml(ev) ? donoSelectHtml("evO", d.dono) : "") : (canAssign() ? whoHtml(d.dono) : "")}
       ${ev && ev.grupo && ev.tipo === "missao" ? `<div class="section"><label class="chk"><input type="checkbox" id="evConjEdit" ${ev.conclusao_conjunta?"checked":""}> Conclusão em conjunto: quando uma pessoa concluir, conclui para todos</label></div>` : ""}
@@ -704,6 +705,8 @@ function openEvento(id, pre = {}, dateCtx = null){
   loadParticipants(ev, ctx, "#evPart");
   if (ev) evPessoasLoad(ev);
   const f = $("#evForm");
+  const corAg = () => { const c = $("#evCat"), tem = !!(c && c.value && agDe(c.value)); $("#evCorSec").classList.toggle("hidden", tem); $("#evCorAg").classList.toggle("hidden", !tem); };
+  if ($("#evCat")){ $("#evCat").addEventListener("change", corAg); corAg(); }
   f.addEventListener("input", e => { if (!e.target.closest("[data-nodirty],[data-anx]")) dirty = true; });
   let tipo = d.tipo;
   const syncFim = () => {
