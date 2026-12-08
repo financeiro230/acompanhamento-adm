@@ -53,6 +53,7 @@ function renderArquivos(){
       <button class="btn ghost sm" data-fx="reload" title="Atualizar">⟳</button>
       <input type="file" id="fxFile" multiple hidden>
     </div>
+    ${fxCompAviso()}
     <div class="fxprog note" id="fxProg"></div>
     ${FX.err ? `<div class="banner" style="margin:10px 0">⚠ ${esc(FX.err)} <button class="btn sm" data-fx="reload">Tentar de novo</button></div>` : ""}
     ${FX.loading && !FX.items.length ? `<div class="empty" style="padding:40px"><div class="spinner" style="margin:auto"></div></div>` :
@@ -62,7 +63,7 @@ function renderArquivos(){
         <div class="fxbtns">
           ${!isFolder(f) ? `<a class="btn ghost sm" href="${esc(fxOpenUrl(f))}" target="_blank" rel="noopener" title="Abrir">↗</a>` : ""}
           ${!isFolder(f) && !isLink(f) ? `<button class="btn ghost sm" data-fxa="copy" title="Copiar link do Drive">⧉</button>` : isLink(f) ? `<button class="btn ghost sm" data-fxa="copy" title="Copiar link">⧉</button>` : ""}
-          ${isFolder(f) ? `<button class="btn ghost sm" data-fxa="share" title="Compartilhar pasta com a equipe">👥${(S.pastasComp || []).find(x => x.id === f.id) ? ` ${(S.pastasComp.find(x => x.id === f.id).membros || []).length}` : ""}</button>` : ""}
+          <button class="btn ghost sm ${(S.pastasComp || []).find(x => x.id === f.id) ? "fxsh" : ""}" data-fxa="share" title="${isFolder(f) ? "Compartilhar esta pasta (tudo o que estiver dentro dela)" : "Compartilhar só este arquivo"}">👥${(S.pastasComp || []).find(x => x.id === f.id) ? ` ${(S.pastasComp.find(x => x.id === f.id).membros || []).length}` : ""}</button>
           <button class="btn ghost sm" data-fxa="ren" title="Renomear">✏️</button>
           <button class="btn ghost sm" data-fxa="mv" title="Mover para outra pasta">📂</button>
           <button class="btn ghost sm del" data-fxa="del" title="Mandar para a lixeira do Drive">🗑</button>
@@ -71,11 +72,22 @@ function renderArquivos(){
     ${FX.stack.length <= 1 ? pastasComigoHtml() : ""}
   </div>`;
   const qi = $("#fxQ"); qi.oninput = () => { const p = qi.selectionStart; FX.q = qi.value; renderArquivos(); const n = $("#fxQ"); n.focus(); n.setSelectionRange(p, p); };
-  $("#fxFile").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; fxUpload(fs); };
+  $("#fxFile").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; fxUploadCheck(fs); };
   const dz = $("#fxDrop");
   dz.ondragover = e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")){ e.preventDefault(); dz.classList.add("fxover"); } };
   dz.ondragleave = e => { if (!dz.contains(e.relatedTarget)) dz.classList.remove("fxover"); };
-  dz.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dz.classList.remove("fxover"); fxUpload([...e.dataTransfer.files]); };
+  dz.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dz.classList.remove("fxover"); fxUploadCheck([...e.dataTransfer.files]); };
+}
+// pasta atual (ou uma acima dela) compartilhada? tudo o que entra nela fica visível para essas pessoas
+function fxCompAtual(){ for (let i = FX.stack.length - 1; i >= 1; i--){ const r = (S.pastasComp || []).find(x => x.id === FX.stack[i].id && x.dono === S.me.id); if (r) return r; } return null; }
+function fxCompAviso(){
+  const r = fxCompAtual(); if (!r) return "";
+  return `<div class="banner fxshwarn">👥 A pasta <b>${esc(r.nome)}</b> está compartilhada com ${(r.membros || []).map(nomeDe).map(esc).join(", ")}: <b>tudo o que estiver aqui dentro fica visível para essas pessoas</b> (é assim que o Google Drive funciona). Para compartilhar só alguns arquivos, guarde-os numa pasta não compartilhada e use o 👥 de cada arquivo.</div>`;
+}
+function fxUploadCheck(files){
+  const r = fxCompAtual();
+  if (!r) return fxUpload(files);
+  confirmBox("Enviar para uma pasta compartilhada?", `A pasta "${r.nome}" está compartilhada com ${(r.membros || []).map(nomeDe).join(", ")}. ${files.length > 1 ? "Os arquivos ficarão visíveis" : "O arquivo ficará visível"} para essas pessoas.`, "Enviar mesmo assim", () => fxUpload(files));
 }
 async function fxUpload(files){
   if (!files.length) return;

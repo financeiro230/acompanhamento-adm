@@ -272,14 +272,19 @@ const _driveConnect = driveConnect;
 window.driveConnect = async function(){ await _driveConnect(); const p = prefs(); if (!p.driveOn){ p.driveOn = true; savePrefs(p); } };
 
 /* ===================== ARQUIVOS: pastas compartilhadas com a equipe ===================== */
-async function loadPastasComp(){ try { S.pastasComp = await API.list("pastas_compartilhadas"); } catch { S.pastasComp = []; } }
+const FXT = { col: null };
+const compIcon = x => { const t = x.tipo || "pasta"; return t === "pasta" ? "📁" : t === "link" ? "🔗" : anxIcon({ tipo: x.mime, nome: x.nome }); };
+async function loadPastasComp(){
+  if (FXT.col === null){ try { FXT.col = await API.temColuna("pastas_compartilhadas", "tipo"); } catch { FXT.col = false; } } try { S.pastasComp = await API.list("pastas_compartilhadas"); } catch { S.pastasComp = []; } }
 async function fxShareFolder(f){
   let equipe = []; try { equipe = await API.rpc("equipe_google", {}); } catch {}
   const reg = (S.pastasComp || []).find(x => x.id === f.id);
   const atuais = reg ? reg.membros : [];
   const semEmail = (S.nomes || []).filter(p => p.id !== S.me.id && !equipe.find(x => x.id === p.id));
-  overlay(`<div class="mhead"><div class="mt">👥 Compartilhar a pasta "${esc(f.name)}"</div><button class="x" data-close>×</button></div>
-    <form class="mbody" id="shF"><p class="note" style="margin-top:0">Quem você marcar recebe acesso de edição à pasta no Google Drive (e um e-mail do Google) e passa a ver a pasta em "Compartilhadas comigo", na aba Arquivos.</p>
+  const pasta = isFolder(f), oque = pasta ? "a pasta" : "o arquivo";
+  overlay(`<div class="mhead"><div class="mt">👥 Compartilhar ${oque} "${esc(f.name)}"</div><button class="x" data-close>×</button></div>
+    <form class="mbody" id="shF"><p class="note" style="margin-top:0">Quem você marcar recebe acesso de edição ${pasta ? "à pasta" : "a este arquivo"} no Google Drive (e um e-mail do Google) e ${pasta ? "a" : "o"} vê em "Compartilhadas comigo", na aba Arquivos.</p>
+      ${pasta ? `<p class="banner" style="margin:0 0 10px;font-size:12.5px">⚠ Ao compartilhar uma pasta, <b>todos os arquivos dentro dela</b> (os de agora e os que você colocar depois) ficam visíveis para quem você marcar. Para compartilhar só alguns arquivos, use o 👥 de cada arquivo.</p>` : ""}
       <div class="who">${equipe.filter(p => p.id !== S.me.id).map(p => `<label><input type="checkbox" data-shp="${p.id}" data-em="${esc(p.google_email)}" ${atuais.includes(p.id) ? "checked" : ""}><span class="mini-av" style="background:${p.cor}">${esc(initials(p.nome))}</span>${esc(p.nome)} <span class="note">${esc(p.google_email)}</span></label>`).join("") || `<span class="note">Ninguém da equipe conectou o Google ainda.</span>`}</div>
       ${semEmail.length ? (isAdmin()
         ? `<div class="shsem"><b>Sem e-mail Google cadastrado</b><p class="note" style="margin:2px 0 8px">O Google Drive só compartilha com um e-mail de conta Google (Gmail ou e-mail da empresa no Google). Digite o e-mail da pessoa e marque a caixinha: ele fica salvo no cadastro dela.</p>
@@ -305,18 +310,20 @@ async function fxShareFolder(f){
       const tirar = equipe.filter(p => atuais.includes(p.id) && !sel.find(s => s.id === p.id));
       for (const t of tirar){ const p = perms.find(x => (x.emailAddress || "").toLowerCase() === (t.google_email || "").toLowerCase() && x.role !== "owner"); if (p) await dFetch(`https://www.googleapis.com/drive/v3/files/${f.id}/permissions/${p.id}`, { method: "DELETE" }); }
       const now = Date.now();
-      if (sel.length) await API.save("pastas_compartilhadas", { id: f.id, dono: S.me.id, nome: f.name, link: f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`, membros: sel.map(s => s.id), criado_em: reg ? reg.criado_em : now, atualizado_em: now });
+      const linha = { id: f.id, dono: S.me.id, nome: f.name, link: pasta ? (f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`) : fxOpenUrl(f), membros: sel.map(s => s.id), criado_em: reg ? reg.criado_em : now, atualizado_em: now };
+      if (FXT.col){ linha.tipo = pasta ? "pasta" : isLink(f) ? "link" : "arquivo"; linha.mime = f.mimeType || null; }
+      if (sel.length) await API.save("pastas_compartilhadas", linha);
       else if (reg) await API.del("pastas_compartilhadas", f.id);
       await loadPastasComp(); closeModal(true); renderArquivos();
-      toast(sel.length ? `Pasta compartilhada com ${sel.length} pessoa(s).` : "Pasta não está mais compartilhada.");
+      toast(sel.length ? `${pasta ? "Pasta" : "Arquivo"} compartilhad${pasta ? "a" : "o"} com ${sel.length} pessoa(s).` : `${pasta ? "Pasta" : "Arquivo"} não está mais compartilhad${pasta ? "a" : "o"}.`);
     } catch(ex){ $("#shE").textContent = errMsg(ex); b.disabled = false; }
   };
 }
 function pastasComigoHtml(){
   const l = (S.pastasComp || []).filter(x => x.dono !== S.me.id && (x.membros || []).includes(S.me.id));
   if (!l.length) return "";
-  return `<h5 class="nsec" style="margin-top:18px">👥 Compartilhadas comigo</h5><div class="fxlist">${l.map(x => `<a class="fxrow" href="${esc(x.link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
-    <span class="fxic">📁</span><div class="fxname"><b>${esc(x.nome)}</b><span class="note">De ${esc(nomeDe(x.dono))} · abre no Google Drive</span></div><span class="btn ghost sm">↗</span></a>`).join("")}</div>`;
+  return `<h5 class="nsec" style="margin-top:18px">👥 Compartilhados comigo</h5><div class="fxlist">${l.map(x => `<a class="fxrow" href="${esc(x.link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+    <span class="fxic">${compIcon(x)}</span><div class="fxname"><b>${esc(x.nome)}</b><span class="note">${(x.tipo || "pasta") === "pasta" ? "Pasta" : "Arquivo"} de ${esc(nomeDe(x.dono))} · abre no Google Drive</span></div><span class="btn ghost sm">↗</span></a>`).join("")}</div>`;
 }
 
 /* ===================== CONTATOS ===================== */

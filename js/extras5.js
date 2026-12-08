@@ -306,7 +306,9 @@ function fxoHtml(){
           : `<a class="fxrow" href="${esc(f.link || "#")}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="fxic">${ic(f)}</span><div class="fxname"><b>${esc(f.nome)}</b><span class="note">${sub(f)}</span></div><span class="btn ghost sm" title="Abrir">↗</span></a>`).join("")}</div>`
       : `<div class="empty" style="padding:30px">${q ? "Nada encontrado." : "Pasta vazia."}</div>`}
     <p class="note" style="margin-top:10px">Os arquivos abrem no Google Drive do navegador (é preciso estar com a conta Google logada no navegador, ou ter acesso à pasta compartilhada).</p>
-    ${!q && FXO.stack.length === 1 && comp.length ? `<h5 class="nsec" style="margin-top:18px">👥 Compartilhadas comigo</h5><div class="fxlist">${comp.map(x => `<button class="fxrow fxorow" data-fxocomp="${esc(x.id)}" data-nome="${esc(x.nome)}"><span class="fxic">📁</span><div class="fxname"><b>${esc(x.nome)}</b><span class="note">De ${esc(nomeDe(x.dono))}</span></div><span class="btn ghost sm">›</span></button>`).join("")}</div>` : ""}
+    ${!q && FXO.stack.length === 1 && comp.length ? `<h5 class="nsec" style="margin-top:18px">👥 Compartilhados comigo</h5><div class="fxlist">${comp.map(x => (x.tipo || "pasta") === "pasta"
+      ? `<button class="fxrow fxorow" data-fxocomp="${esc(x.id)}" data-nome="${esc(x.nome)}"><span class="fxic">📁</span><div class="fxname"><b>${esc(x.nome)}</b><span class="note">Pasta de ${esc(nomeDe(x.dono))}</span></div><span class="btn ghost sm">›</span></button>`
+      : `<a class="fxrow" href="${esc(x.link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="fxic">${compIcon(x)}</span><div class="fxname"><b>${esc(x.nome)}</b><span class="note">Arquivo de ${esc(nomeDe(x.dono))}</span></div><span class="btn ghost sm">↗</span></a>`).join("")}</div>` : ""}
   </div>`;
 }
 document.addEventListener("click", e => {
