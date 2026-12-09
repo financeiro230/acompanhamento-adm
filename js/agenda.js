@@ -659,6 +659,7 @@ function openEvento(id, pre = {}, dateCtx = null){
       ${atribBox}${statusBlock}
       <div id="evPart"></div>
       <input class="fld" id="evT" placeholder="${d.tipo==="missao"?"O que precisa ser feito?":"Título do evento"}" value="${esc(d.titulo)}" style="font-size:16px;font-weight:600">
+      ${AGS.col ? `<div class="evagrow"><label class="f" for="evCat">🗓 Agenda</label><select class="fld" id="evCat">${agOpts(d.categoria)}</select></div>` : ""}
       <div class="grid3 section">
         <div><label class="f" id="evDataLbl">${d.tipo==="missao"?"Fazer em":"Data"}</label><input class="fld" type="date" id="evD" value="${esc(d.data)}"></div>
         <div class="evHora ${semHora?"hidden":""}"><label class="f">Início</label><input class="fld" type="time" id="evHi" value="${esc(hm(d.hora_inicio)||"09:00")}"></div>
@@ -690,8 +691,7 @@ function openEvento(id, pre = {}, dateCtx = null){
       <div class="section"><label class="f">📎 Anexos</label>${anexosHtml("e", ev.id)}</div>`
         : `<p class="note section">💬 Atualizações e 📎 anexos ficam disponíveis depois de salvar o compromisso.</p>`}
       ${(!ev ? S.space === S.me.id : (ev.dono === S.me.id && !ev.grupo)) ? `<div class="section"><label class="chk"><input type="checkbox" id="evPes" ${d.pessoal ? "checked" : ""}> 🔒 <b>Pessoal</b> — só você vê (não aparece para administradores nem para quem atribui)</label></div>` : ""}
-      <div class="grid2 section"><div><label class="f">Prioridade</label><select class="fld" id="evPri">${prioOpts(d.prioridade)}</select></div>
-        ${AGS.col ? `<div><label class="f">Agenda</label><select class="fld" id="evCat">${agOpts(d.categoria)}</select></div>` : ""}</div>
+      <div class="section"><label class="f">Prioridade</label><select class="fld" id="evPri" style="max-width:220px">${prioOpts(d.prioridade)}</select></div>
       ${ev ? evPessoasHtml(ev) : ""}
       <p class="note section hidden" id="evCorAg">🎨 A cor vem da agenda escolhida.</p>
       <div class="section" id="evCorSec"><label class="f">Cor</label><div id="evCorBox">${swatchesHtml(d.cor, "cor", defColor(d.tipo))}</div>

@@ -225,6 +225,13 @@ async function agendaParaKanban(evId){
     if (getD(it.id)) openDemanda(it.id);
   };
 }
+document.addEventListener("change", async e => {
+  const sel = e.target.closest && e.target.closest("[data-agpeek]"); if (!sel) return;
+  const ev = getE(sel.dataset.agpeek); if (!ev) return;
+  ev.categoria = sel.value || null;
+  try { await persist("eventos", ev); renderAgenda(); const a = agDe(ev.categoria); toast(a ? `Movido para a agenda "${a.nome}".` : "Movido para a agenda Principal."); }
+  catch(ex){ toast(errMsg(ex), true); }
+});
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-a2k]"); if (b){ e.preventDefault(); agendaParaKanban(b.dataset.a2k); } });
 document.addEventListener("DOMContentLoaded", () => {
   const _peek = window.openEventoPeek;
@@ -233,7 +240,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const ev = getE(id), box = document.querySelector("#modalRoot .mbody");
     if (ev && box && !soLeitura() && !box.querySelector("[data-a2k]")){
       const d = document.createElement("div"); d.className = "a2kbar";
-      d.innerHTML = `<button type="button" class="btn sm" data-a2k="${ev.id}" title="Criar uma demanda no kanban com este ${ev.tipo === "missao" ? "missão" : "compromisso"}">📋 Levar para o kanban</button>`;
+      d.innerHTML = (AGS.col && ev.dono === S.me.id && agLista().length ? `<label class="agpeek">🗓 Agenda <select class="fld" data-agpeek="${ev.id}">${agOpts(ev.categoria)}</select></label>` : "") + `<button type="button" class="btn sm" data-a2k="${ev.id}" title="Criar uma demanda no kanban com este ${ev.tipo === "missao" ? "missão" : "compromisso"}">📋 Levar para o kanban</button>`;
       box.appendChild(d);
     }
     return r;
