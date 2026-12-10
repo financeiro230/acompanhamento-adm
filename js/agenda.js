@@ -269,7 +269,7 @@ function renderSide(){
 function passoMeuNaAgenda(c){ return !Array.isArray(c.resp) || !c.resp.length || c.resp.includes(S.space || (S.me && S.me.id)); }
 function paDup(did, cid){ return (S.meusPassos || []).some(pa => pa.origem === "demanda" && pa.ref_id === did && pa.passo_id === cid); }
 /* ---------- Minhas agendas (como no Google Agenda): agendas com nome e cor, cada uma liga/desliga ---------- */
-const AGS = { col: null };
+const AGS = { col: true };
 const agLista = () => Array.isArray(prefs().agendas) ? prefs().agendas : [];
 const agDe = id => id ? agLista().find(a => a.id === id) : null;
 const agCor = id => { const a = agDe(id); return a ? a.cor : null; };
@@ -323,7 +323,7 @@ document.addEventListener("click", e => {
   const n = e.target.closest && e.target.closest("[data-agnova]"); if (n){ e.preventDefault(); openAgendaCat(null); return; }
   const ed = e.target.closest && e.target.closest("[data-agedit]"); if (ed){ e.preventDefault(); openAgendaCat(ed.dataset.agedit); }
 });
-document.addEventListener("DOMContentLoaded", () => setTimeout(async () => { try { AGS.col = await API.temColuna("eventos", "categoria"); } catch { AGS.col = false; } if (S.view === "agenda" && S.me) renderAgenda(); }, 1500));
+document.addEventListener("DOMContentLoaded", () => setTimeout(async () => { try { const { error } = await sb.from("eventos").select("categoria").limit(1); if (error && /categoria/i.test(error.message || "") && /column|coluna/i.test(error.message || "")) AGS.col = false; } catch {} if (S.view === "agenda" && S.me) renderAgenda(); }, 1500));
 function respNomes(r){
   if (!Array.isArray(r) || !r.length) return "";
   return r.map(id => { const p = (S.perfis || []).find(x => x.id === id) || ((S.equipe || []).find ? (S.equipe || []).find(x => x.id === id) : null); return p ? String(p.nome).split(" ")[0] : "membro"; }).join(", ");
